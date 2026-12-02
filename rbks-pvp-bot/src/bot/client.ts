@@ -51,3 +51,14 @@ export function tryGetGuild(): Guild | null {
 export function __setClientForTests(fake: unknown): void {
   client = fake as Client;
 }
+
+/**
+ * Garantit une liste des membres à jour sans bloquer : le bot la tient déjà à jour en permanence
+ * (intent « Server Members »). On ne redemande la liste complète à Discord que si elle semble incomplète,
+ * et jamais plus de 5 secondes (Discord limite ces demandes et peut les faire attendre longtemps).
+ */
+export async function ensureMemberCache(guild: Guild, timeoutMs = 5000): Promise<void> {
+  const cache = guild.members?.cache;
+  if (cache && guild.memberCount && cache.size >= guild.memberCount) return;
+  await Promise.race([guild.members.fetch().catch(() => undefined), new Promise((r) => setTimeout(r, timeoutMs))]);
+}

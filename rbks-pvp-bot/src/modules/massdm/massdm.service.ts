@@ -1,6 +1,6 @@
 import { DiscordAPIError, type EmbedBuilder, type Guild } from 'discord.js';
 import { COLORS } from '../../config/constants';
-import { getGuild } from '../../bot/client';
+import { ensureMemberCache, getGuild } from '../../bot/client';
 import { brandEmbed } from '../../bot/ui/embeds';
 import { getSetting } from '../../core/settings';
 import { sanitizeMentions, truncate } from '../../core/text';
@@ -42,7 +42,7 @@ export function dmEmbed(c: Campaign, ctx: DmContext): EmbedBuilder {
 
 /** Membres (hors bots) possédant le rôle ciblé. */
 export async function roleMembers(guild: Guild, roleId: string): Promise<{ id: string; tag: string }[]> {
-  await guild.members.fetch().catch(() => undefined);
+  await ensureMemberCache(guild);
   const role = guild.roles.cache.get(roleId);
   if (!role) throw new Error('Le rôle ciblé n’existe plus.');
   return [...role.members.values()].filter((m) => !m.user.bot).map((m) => ({ id: m.id, tag: m.user.tag }));
