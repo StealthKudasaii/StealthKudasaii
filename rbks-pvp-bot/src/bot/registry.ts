@@ -22,3 +22,11 @@ export const getCommand = (name: string) => commands.get(name);
 export const getComponentHandler = (prefix: string) => components.get(prefix);
 export const allCommands = () => [...commands.values()];
 export const allModules = () => modules;
+
+/** Boutons autorisés en message privé (ex. confirmation de présence). Le reste du bot ne fonctionne que sur le serveur. */
+export type DmButtonHandler = (i: import('discord.js').ButtonInteraction, action: string, args: string[]) => Promise<unknown>;
+const dmHandlers = new Map<string, DmButtonHandler>();
+export function registerDmButton(prefix: string, fn: DmButtonHandler): void {
+  dmHandlers.set(prefix, fn);
+}
+export const getDmButtonHandler = (prefix: string) => dmHandlers.get(prefix);

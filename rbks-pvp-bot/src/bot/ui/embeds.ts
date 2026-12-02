@@ -2,12 +2,14 @@ import { EmbedBuilder, type ColorResolvable } from 'discord.js';
 import { COLORS } from '../../config/constants';
 import { brandColor, getSetting } from '../../core/settings';
 import { truncate } from '../../core/text';
+import { replaceEmojis } from '../../core/emoji';
 
 /** Embed à l'identité RBKS PVP : couleur, pied de page et logo cohérents partout. */
 export function brandEmbed(opts: { title?: string; description?: string; color?: number; timestamp?: boolean; footerExtra?: string } = {}): EmbedBuilder {
   const e = new EmbedBuilder().setColor((opts.color ?? brandColor()) as ColorResolvable);
-  if (opts.title) e.setTitle(truncate(opts.title, 256));
-  if (opts.description) e.setDescription(truncate(opts.description, 4096));
+  // « :nom: » → emoji du serveur ou emoji courant (les fenêtres Discord ne le font pas).
+  if (opts.title) e.setTitle(truncate(replaceEmojis(opts.title), 256));
+  if (opts.description) e.setDescription(truncate(replaceEmojis(opts.description), 4096));
   const footer = getSetting('brand.footer');
   const logo = getSetting('brand.logoUrl');
   const text = [footer, opts.footerExtra].filter(Boolean).join(' • ');
@@ -31,7 +33,7 @@ export const infoEmbed = simple(COLORS.info, 'ℹ️');
 /** Ajoute un champ en respectant les limites Discord (nom 256, valeur 1024, 25 champs). */
 export function safeField(e: EmbedBuilder, name: string, value: string, inline = false): EmbedBuilder {
   if ((e.data.fields?.length ?? 0) >= 25) return e;
-  return e.addFields({ name: truncate(name || '​', 256), value: truncate(value || '—', 1024), inline });
+  return e.addFields({ name: truncate(replaceEmojis(name) || '​', 256), value: truncate(replaceEmojis(value) || '—', 1024), inline });
 }
 
 /** Taille totale d'un embed (Discord limite à 6000 caractères par message). */

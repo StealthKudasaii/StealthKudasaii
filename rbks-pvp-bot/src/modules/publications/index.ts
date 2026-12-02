@@ -1,5 +1,6 @@
 import {
   LabelBuilder,
+  MessageFlags,
   ModalBuilder,
   SlashCommandBuilder,
   TextInputBuilder,
@@ -17,6 +18,7 @@ import { fetchMessage, fetchTextChannel } from '../../bot/messages';
 import { channelId } from '../../core/resources';
 import { discordTs, parseDate } from '../../core/time';
 import { isHttpUrl, splitLines, truncate } from '../../core/text';
+import { customEmojiString, replaceEmojis, STANDARD_EMOJIS } from '../../core/emoji';
 import { audit } from '../audit/audit';
 import { notificationRoleId } from '../notifications';
 import type { ChannelKey } from '../../config/layout';
@@ -68,7 +70,7 @@ export const publications = {
   setMessage: (id: number, ch: string, msg: string, image: string | null) => db().prepare('UPDATE publications SET channel_id = ?, message_id = ?, image_url = COALESCE(?, image_url) WHERE id = ?').run(ch, msg, image, id),
 };
 
-const bullet = (s: string) => splitLines(s).map((l) => `• ${l}`).join('\n');
+const bullet = (s: string) => replaceEmojis(splitLines(s).map((l) => `• ${l}`).join('\n'));
 
 export function publicationEmbed(p: Publication) {
   const k = PUBLICATION_KINDS[p.kind];
@@ -280,6 +282,39 @@ export const publicationsModule: BotModule = {
         }
         const kind = i.options.getString('type', true) as PublicationKind;
         return openModal(i, announcementModal(cid('pub', 'save', kind, 'new', '', Date.now(), (i.options.getBoolean('notifier') ?? false) ? '1' : '0', upload)));
+      },
+    },
+    {
+      data: new SlashCommandBuilder().setName('emojis').setDescription('Emojis utilisables dans les annonces du bot (tape :nom:)'),
+      category: '📢 Publications',
+      help: [{ usage: '/emojis', description: 'Liste des emojis à écrire avec :nom: dans les annonces, patch notes et MP du bot' }],
+      async execute(i) {
+        const custom = [...i.guild.emojis.cache.values()].filter((e) => e.name && e.available !== false).sort((a, b) => a.name!.localeCompare(b.name!));
+        const e = brandEmbed({
+          title: '😀 Emojis dans les messages du bot',
+          description:
+            'Dans les fenêtres d’annonce, de patch note, de MP groupé, de bienvenue… écris **`:nom:`** : le bot le remplace par l’emoji en publiant.\nExemple : `Mise à jour :fire: du Katon` → Mise à jour 🔥 du Katon.\nLes emojis classiques tapés directement (Windows + . ou ton téléphone) fonctionnent aussi.',
+          timestamp: false,
+        });
+        // Champs ≤ 1024 caractères : on répartit la liste sur plusieurs champs.
+        const pack = (items: string[], title: string, max = 5) => {
+          let chunk = '';
+          let n = 0;
+          for (const it of items) {
+            if (chunk.length + it.length + 1 > 1024) {
+              if (n < max) e.addFields({ name: n ? `${title} (suite)` : title, value: chunk });
+              n++;
+              chunk = '';
+            }
+            chunk += (chunk ? '\n' : '') + it;
+          }
+          if (chunk && n < max) e.addFields({ name: n ? `${title} (suite)` : title, value: chunk });
+        };
+        if (custom.length) pack(custom.map((x) => `${customEmojiString(x)} \`:${x.name}:\``), `Emojis du serveur (${custom.length})`, 4);
+        else e.addFields({ name: 'Emojis du serveur', value: 'Aucun emoji personnalisé sur le serveur.' });
+        const std = Object.entries(STANDARD_EMOJIS).map(([k, v]) => `${v} \`:${k}:\``);
+        e.addFields({ name: 'Emojis courants', value: truncate(std.slice(0, 60).join('  '), 1024) });
+        return i.reply({ embeds: [e], flags: MessageFlags.Ephemeral });
       },
     },
   ],

@@ -14,6 +14,7 @@ export function createClient(): Client {
       GatewayIntentBits.GuildInvites, // suivi des invitations (qui a invité qui)
       GatewayIntentBits.GuildVoiceStates, // temps en vocal (défis /rewards)
       GatewayIntentBits.GuildMessageReactions, // réactions aux annonces (défis /rewards)
+      GatewayIntentBits.GuildExpressions, // emojis du serveur à jour (« :nom: » dans les annonces)
     ],
     // Message/Reaction/User : réactions sur des annonces publiées avant le dernier démarrage du bot.
     partials: [Partials.GuildMember, Partials.Message, Partials.Reaction, Partials.User],

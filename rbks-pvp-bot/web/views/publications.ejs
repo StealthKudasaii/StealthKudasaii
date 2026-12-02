@@ -12,6 +12,7 @@
     </div>
     <label>Titre</label><input type="text" name="title" maxlength="200" value="<%= e.title || '' %>" required>
     <label>Description</label><textarea name="description" rows="5" maxlength="4000"><%= e.description || '' %></textarea>
+    <div class="hint">Emojis : écris <code>:nom:</code> (ex. <code>:fire:</code> ou un emoji du serveur comme <code>:katon:</code>), le bot le remplace en publiant. Liste complète avec <code>/emojis</code> sur Discord.</div>
     <div class="grid grid-3" data-kind="patchnote">
       <div><label>✨ Nouveautés (une par ligne)</label><textarea name="features" rows="5"><%= e.features || '' %></textarea></div>
       <div><label>🛠️ Corrections</label><textarea name="fixes" rows="5"><%= e.fixes || '' %></textarea></div>

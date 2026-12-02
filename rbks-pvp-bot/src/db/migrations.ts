@@ -452,4 +452,13 @@ CREATE TABLE announcement_reactions (
 );
 `,
   },
+  {
+    id: 4,
+    name: 'session_confirmations',
+    sql: `
+-- Confirmation de présence demandée par /rappel
+ALTER TABLE test_session_participants ADD COLUMN confirmed_at INTEGER;
+ALTER TABLE test_session_participants ADD COLUMN reminded_at INTEGER;
+`,
+  },
 ];
