@@ -21,6 +21,7 @@ import { discordTs, formatDuration } from '../../core/time';
 import { truncate } from '../../core/text';
 import { audit } from '../audit/audit';
 import { campaigns, recipients, type Campaign } from './massdm.repo';
+import { SESSION_TARGETS, handleSessionDm, sessionAutocomplete, startSessionDm } from './session';
 import { PLACEHOLDERS, SEND_DELAY_MS, dmEmbed, exportCsv, exportJson, exportLua, isRunning, refreshRecipients, runCampaign } from './massdm.service';
 
 const P = 'mdm';
@@ -226,7 +227,10 @@ const lotOption = (o: any) => o.setName('lot').setDescription('Nom du lot').setR
 
 export const massdmModule: BotModule = {
   name: 'massdm',
-  components: [{ prefix: P, handle }],
+  components: [
+    { prefix: P, handle },
+    { prefix: 'mdms', handle: handleSessionDm },
+  ],
   commands: [
     {
       data: new SlashCommandBuilder()
@@ -242,16 +246,30 @@ export const massdmModule: BotModule = {
         )
         .addSubcommand((s) => s.setName('open').setDescription('Ouvrir un lot : aperçu, test, envoi, export').addStringOption(lotOption))
         .addSubcommand((s) => s.setName('export').setDescription('Exporter les clés d’un lot (fichier Roblox .lua, .csv, .json)').addStringOption(lotOption))
-        .addSubcommand((s) => s.setName('list').setDescription('Lister les lots')),
+        .addSubcommand((s) => s.setName('list').setDescription('Lister les lots'))
+        .addSubcommand((s) =>
+          s
+            .setName('sessiontest')
+            .setDescription('Envoyer un MP aux participants d’une session de test')
+            .addIntegerOption((o) => o.setName('session').setDescription('Session de test').setRequired(true).setAutocomplete(true))
+            .addStringOption((o) =>
+              o
+                .setName('cible')
+                .setDescription('À qui envoyer (par défaut : ceux qui ont confirmé leur présence)')
+                .addChoices(...Object.entries(SESSION_TARGETS).map(([value, t]) => ({ name: t.label, value }))),
+            ),
+        ),
       feature: 'massdm.manage',
       category: '📢 Publications',
       help: [
         { usage: '/massdm create <nom> [role] [cles]', description: 'Préparer un MP groupé avec clés d’accès', feature: 'massdm.manage' },
         { usage: '/massdm open|export|list', description: 'Envoyer, relancer, exporter les clés pour Roblox', feature: 'massdm.manage' },
+        { usage: '/massdm sessiontest <session> [cible]', description: 'MP aux participants (confirmés) d’une session de test', feature: 'massdm.manage' },
       ],
-      autocomplete: campaignAutocomplete,
+      autocomplete: (i) => (i.options.getFocused(true).name === 'session' ? sessionAutocomplete(i) : campaignAutocomplete(i)),
       async execute(i) {
         const sub = i.options.getSubcommand();
+        if (sub === 'sessiontest') return startSessionDm(i);
         if (sub === 'list') {
           const list = campaigns.list();
           const e = brandEmbed({ title: '📨 Envois groupés', description: list.length ? undefined : 'Aucun lot. Crée-en un avec `/massdm create`.' });
