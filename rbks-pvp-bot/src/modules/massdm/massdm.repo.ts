@@ -13,6 +13,9 @@ export interface Campaign {
   created_at: number;
   started_at: number | null;
   finished_at: number | null;
+  /** Lot ciblant les participants d'une session de test (role_id est alors vide). */
+  session_id: number | null;
+  session_target: string | null;
 }
 
 export interface Recipient {
@@ -62,12 +65,22 @@ export const campaigns = {
   search(q: string): Campaign[] {
     return db().prepare('SELECT * FROM dm_campaigns WHERE name LIKE ? ORDER BY id DESC LIMIT 25').all(`%${q}%`) as Campaign[];
   },
-  create(c: { name: string; roleId: string; withKeys: boolean; createdBy: string }): number {
+  create(c: { name: string; roleId: string | null; withKeys: boolean; createdBy: string; sessionId?: number | null; sessionTarget?: string | null }): number {
     return Number(
       db()
-        .prepare('INSERT INTO dm_campaigns (name, role_id, with_keys, created_by, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(c.name, c.roleId, c.withKeys ? 1 : 0, c.createdBy, Date.now()).lastInsertRowid,
+        .prepare('INSERT INTO dm_campaigns (name, role_id, with_keys, created_by, created_at, session_id, session_target) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(c.name, c.roleId ?? '', c.withKeys ? 1 : 0, c.createdBy, Date.now(), c.sessionId ?? null, c.sessionTarget ?? null).lastInsertRowid,
     );
+  },
+  /** Nom libre : « base », sinon « base (2) », « base (3) »… */
+  uniqueName(base: string): string {
+    const clean = base.trim().slice(0, 40) || 'Envoi';
+    if (!campaigns.byName(clean)) return clean;
+    for (let n = 2; n < 1000; n++) {
+      const name = `${clean.slice(0, 34)} (${n})`;
+      if (!campaigns.byName(name)) return name;
+    }
+    return `${clean.slice(0, 30)} ${Date.now()}`;
   },
   setMessage(id: number, title: string, message: string): void {
     db().prepare('UPDATE dm_campaigns SET title = ?, message = ? WHERE id = ?').run(title, message, id);

@@ -3,6 +3,7 @@ import { campaigns } from '../../modules/massdm/massdm.repo';
 import { exportCsv, exportJson, exportLua, isRunning } from '../../modules/massdm/massdm.service';
 import { audit } from '../../modules/audit/audit';
 import { requireFeature } from '../middleware';
+import { sessionLabel } from '../../modules/massdm/session';
 import { guildRoles } from '../helpers';
 
 export function massdmRouter(): Router {
@@ -13,7 +14,7 @@ export function massdmRouter(): Router {
     res.render('massdm', {
       title: 'Envois groupés et clés',
       roles: guildRoles(),
-      list: campaigns.list().map((c) => ({ ...c, counts: campaigns.counts(c.id), running: isRunning(c.id) })),
+      list: campaigns.list().map((c) => ({ ...c, counts: campaigns.counts(c.id), running: isRunning(c.id), audience: c.session_id ? `🎮 ${sessionLabel(c.session_id, c.session_target)}` : null })),
     });
   });
 

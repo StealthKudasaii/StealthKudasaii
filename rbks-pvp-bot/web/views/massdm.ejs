@@ -4,11 +4,11 @@
   <h2>📨 Lots</h2>
   <% if (!list.length) { %><div class="empty">Aucun lot pour le moment.</div><% } else { %>
   <div class="table-wrap"><table>
-    <tr><th>Lot</th><th>Rôle</th><th>Statut</th><th>Reçus</th><th>Échecs</th><th>En attente</th><th>Créé le</th><th>Clés</th></tr>
+    <tr><th>Lot</th><th>Destinataires</th><th>Statut</th><th>Reçus</th><th>Échecs</th><th>En attente</th><th>Créé le</th><th>Clés</th></tr>
     <% for (const c of list) { %>
     <tr>
       <td><b><%= c.name %></b><div class="muted"><%= truncate(c.title || '', 60) %></div></td>
-      <td><%= (roles.find(r => r.id === c.role_id) || { name: 'rôle supprimé' }).name %></td>
+      <td><%= c.audience || (roles.find(r => r.id === c.role_id) || { name: 'rôle supprimé' }).name %></td>
       <td><span class="badge <%= c.running ? 'info' : c.status === 'done' ? 'ok' : '' %>"><%= c.running ? '📨 Envoi en cours' : c.status === 'done' ? '✅ Envoyé' : c.status === 'sending' ? '⏸️ Interrompu' : '📝 Brouillon' %></span></td>
       <td><%= c.counts.sent %> / <%= c.counts.total %></td>
       <td><%= c.counts.failed %></td>

@@ -6,6 +6,9 @@ import { getSetting } from '../../core/settings';
 import { sanitizeMentions, truncate } from '../../core/text';
 import { childLogger } from '../../core/logger';
 import { audit } from '../audit/audit';
+import { discordTs, formatDuration } from '../../core/time';
+import { sessions } from '../community/testsessions';
+import { isSessionTarget, renderSessionVars, sessionRecipients } from './session';
 import { campaigns, recipients, type Campaign, type CampaignCounts } from './massdm.repo';
 
 const log = childLogger('massdm');
@@ -14,6 +17,7 @@ const log = childLogger('massdm');
 export const SEND_DELAY_MS = 1500;
 
 export const PLACEHOLDERS = '{membre} (mention), {pseudo}, {cle}, {roblox}, {serveur}';
+export const SESSION_PLACEHOLDERS = `${PLACEHOLDERS}, {session}, {date}`;
 
 export interface DmContext {
   userId: string;
@@ -33,7 +37,15 @@ export function renderText(template: string, ctx: DmContext): string {
 
 /** Message privé envoyé à chaque destinataire. La clé est toujours affichée dans un champ dédié, facile à copier. */
 export function dmEmbed(c: Campaign, ctx: DmContext): EmbedBuilder {
-  const e = brandEmbed({ title: c.title || getSetting('brand.name'), description: sanitizeMentions(renderText(c.message, ctx)) || undefined });
+  const session = c.session_id ? sessions.get(c.session_id) : undefined;
+  const vars = (t: string) => (session ? renderSessionVars(t, session) : t);
+  const e = brandEmbed({ title: vars(c.title) || getSetting('brand.name'), description: sanitizeMentions(vars(renderText(c.message, ctx))) || undefined });
+  if (session) {
+    e.addFields({
+      name: '🎮 Session',
+      value: `**${session.name}** — ${discordTs(session.starts_at, 'F')} (${discordTs(session.starts_at, 'R')})${session.duration_minutes ? ` • ${formatDuration(session.duration_minutes * 6e4)}` : ''}`,
+    });
+  }
   if (c.with_keys && ctx.key) {
     e.addFields({ name: '🔑 Ta clé d’accès personnelle', value: `\`\`\`\n${ctx.key}\n\`\`\`Elle est **personnelle** : ne la partage avec personne. Retrouve-la à tout moment avec \`/macle\`.` });
   }
@@ -52,7 +64,15 @@ export async function roleMembers(guild: Guild, roleId: string): Promise<{ id: s
 export async function refreshRecipients(campaignId: number): Promise<{ added: number; counts: CampaignCounts }> {
   const c = campaigns.get(campaignId);
   if (!c) throw new Error('Lot introuvable');
-  const members = await roleMembers(getGuild(), c.role_id);
+  let members: { id: string; tag: string }[];
+  if (c.session_id) {
+    // Lot de session : les participants selon la cible (confirmés, inscrits…), au moment de l'actualisation.
+    const target = isSessionTarget(c.session_target) ? c.session_target : 'confirmes';
+    const guild = getGuild();
+    members = sessionRecipients(c.session_id, target).map((id) => ({ id, tag: guild.members.cache.get(id)?.user.tag ?? id }));
+  } else {
+    members = await roleMembers(getGuild(), c.role_id);
+  }
   const added = recipients.addMissing(c, members);
   return { added, counts: campaigns.counts(c.id) };
 }

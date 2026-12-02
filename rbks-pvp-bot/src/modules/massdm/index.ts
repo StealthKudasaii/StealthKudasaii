@@ -21,8 +21,9 @@ import { discordTs, formatDuration } from '../../core/time';
 import { truncate } from '../../core/text';
 import { audit } from '../audit/audit';
 import { campaigns, recipients, type Campaign } from './massdm.repo';
-import { SESSION_TARGETS, handleSessionDm, sessionAutocomplete, startSessionDm } from './session';
-import { PLACEHOLDERS, SEND_DELAY_MS, dmEmbed, exportCsv, exportJson, exportLua, isRunning, refreshRecipients, runCampaign } from './massdm.service';
+import { SESSION_TARGETS, isSessionTarget, sessionAutocomplete, sessionLabel, sessionRecipients } from './session';
+import { sessions } from '../community/testsessions';
+import { PLACEHOLDERS, SESSION_PLACEHOLDERS, SEND_DELAY_MS, dmEmbed, exportCsv, exportJson, exportLua, isRunning, refreshRecipients, runCampaign } from './massdm.service';
 
 const P = 'mdm';
 const STATUS_LABEL: Record<Campaign['status'], string> = { draft: '📝 Brouillon', sending: '📨 Envoi en cours', done: '✅ Envoyé' };
@@ -30,9 +31,10 @@ const STATUS_LABEL: Record<Campaign['status'], string> = { draft: '📝 Brouillo
 function panel(c: Campaign, viewer: { id: string; displayName: string }, notice?: string) {
   const n = campaigns.counts(c.id);
   const running = isRunning(c.id);
+  const audience = c.session_id ? sessionLabel(c.session_id, c.session_target) : `membres ayant le rôle <@&${c.role_id}>`;
   const info = brandEmbed({
     title: `📨 Envoi groupé — ${c.name}`,
-    description: `${notice ? `${notice}\n\n` : ''}Destinataires : membres ayant le rôle <@&${c.role_id}>.\n${c.with_keys ? '🔑 Chaque membre reçoit **sa propre clé d’accès**.' : 'Message sans clé d’accès.'}`,
+    description: `${notice ? `${notice}\n\n` : ''}Destinataires : ${audience}.\n${c.with_keys ? '🔑 Chaque membre reçoit **sa propre clé d’accès**.' : 'Message sans clé d’accès.'}`,
   }).addFields(
     { name: 'Statut', value: running ? STATUS_LABEL.sending : STATUS_LABEL[c.status], inline: true },
     { name: 'Destinataires', value: String(n.total), inline: true },
@@ -40,7 +42,7 @@ function panel(c: Campaign, viewer: { id: string; displayName: string }, notice?
     { name: 'En attente', value: String(n.pending), inline: true },
     { name: 'Échecs', value: String(n.failed), inline: true },
     { name: 'Durée estimée', value: n.pending ? `~${formatDuration(n.pending * SEND_DELAY_MS + 6e4)}` : '—', inline: true },
-    { name: 'Variables utilisables dans le message', value: PLACEHOLDERS },
+    { name: 'Variables utilisables dans le message', value: c.session_id ? SESSION_PLACEHOLDERS : PLACEHOLDERS },
   );
   const preview = dmEmbed(c, { userId: viewer.id, displayName: viewer.displayName, key: c.with_keys ? 'RBKS-XXXX-XXXX-XXXX' : null, roblox: recipients.robloxOf(viewer.id) });
   preview.setAuthor({ name: 'Aperçu du message privé (exemple avec ton pseudo)' });
@@ -52,7 +54,7 @@ function panel(c: Campaign, viewer: { id: string; displayName: string }, notice?
         new ButtonBuilder().setCustomId(cid(P, 'send', c.id)).setLabel(`Envoyer (${n.pending})`).setEmoji('📨').setStyle(ButtonStyle.Success).setDisabled(!ready || running || n.pending === 0),
         new ButtonBuilder().setCustomId(cid(P, 'test', c.id)).setLabel('M’envoyer un test').setEmoji('🧪').setStyle(ButtonStyle.Primary).setDisabled(!ready),
         new ButtonBuilder().setCustomId(cid(P, 'edit', c.id)).setLabel('Modifier le message').setEmoji('✏️').setStyle(ButtonStyle.Secondary).setDisabled(running),
-        new ButtonBuilder().setCustomId(cid(P, 'refresh', c.id)).setLabel('Ajouter les nouveaux membres').setEmoji('🔄').setStyle(ButtonStyle.Secondary).setDisabled(running),
+        new ButtonBuilder().setCustomId(cid(P, 'refresh', c.id)).setLabel(c.session_id ? 'Ajouter les nouveaux participants' : 'Ajouter les nouveaux membres').setEmoji('🔄').setStyle(ButtonStyle.Secondary).setDisabled(running),
       ),
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setCustomId(cid(P, 'retry', c.id)).setLabel(`Renvoyer aux échecs (${n.failed})`).setEmoji('🔁').setStyle(ButtonStyle.Secondary).setDisabled(running || n.failed === 0),
@@ -71,14 +73,18 @@ function messageModal(c: Campaign) {
     .setStyle(TextInputStyle.Paragraph)
     .setRequired(true)
     .setMaxLength(3500)
-    .setPlaceholder('Salut {pseudo} ! Ta candidature a été acceptée. Lance le jeu et entre ta clé {cle} au démarrage.');
+    .setPlaceholder(
+      c.session_id
+        ? 'Salut {pseudo} ! Rendez-vous {date} dans le vocal « Session de test » pour {session}.'
+        : 'Salut {pseudo} ! Ta candidature a été acceptée. Lance le jeu et entre ta clé {cle} au démarrage.',
+    );
   if (c.message) msg.setValue(c.message);
   return new ModalBuilder()
     .setCustomId(cid(P, 'save', c.id))
     .setTitle(truncate(`Message — ${c.name}`, 45))
     .addLabelComponents(
       new LabelBuilder().setLabel('Titre du message').setTextInputComponent(title),
-      new LabelBuilder().setLabel('Contenu').setDescription('Variables : {pseudo} {membre} {cle} {roblox} {serveur}').setTextInputComponent(msg),
+      new LabelBuilder().setLabel('Contenu').setDescription(c.session_id ? 'Variables : {pseudo} {session} {date} {cle} — emojis : :nom:' : 'Variables : {pseudo} {membre} {cle} {roblox} {serveur}').setTextInputComponent(msg),
     );
 }
 
@@ -156,7 +162,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
       if (!c.message.trim()) return fail(i, 'Le message est vide.');
       const total = campaigns.counts(c.id).pending;
       await i.update({ embeds: [infoEmbed(`📨 Envoi en cours… 0 / ${total}`)], components: [] });
-      await audit({ type: 'admin', action: 'massdm_start', actorId: i.user.id, target: c.name, message: `Envoi groupé « ${c.name} » lancé vers ${total} membre(s) du rôle <@&${c.role_id}>.` });
+      await audit({ type: 'admin', action: 'massdm_start', actorId: i.user.id, target: c.name, message: `Envoi groupé « ${c.name} » lancé vers ${total} membre(s) (${c.session_id ? sessionLabel(c.session_id, c.session_target) : `rôle <@&${c.role_id}>`}).` });
       const started = Date.now();
       // L'envoi continue en arrière-plan ; la fenêtre est mise à jour tant que Discord le permet (15 min).
       void runCampaign(c.id, (n) => i.editReply({ embeds: [infoEmbed(`📨 Envoi en cours… ${n.sent + n.failed} / ${n.total} (${n.failed} échec(s))`)] }).then(() => undefined))
@@ -229,7 +235,6 @@ export const massdmModule: BotModule = {
   name: 'massdm',
   components: [
     { prefix: P, handle },
-    { prefix: 'mdms', handle: handleSessionDm },
   ],
   commands: [
     {
@@ -257,25 +262,53 @@ export const massdmModule: BotModule = {
                 .setName('cible')
                 .setDescription('À qui envoyer (par défaut : ceux qui ont confirmé leur présence)')
                 .addChoices(...Object.entries(SESSION_TARGETS).map(([value, t]) => ({ name: t.label, value }))),
-            ),
+            )
+            .addBooleanOption((o) => o.setName('cles').setDescription('Donner une clé d’accès unique à chaque participant (par défaut : non)'))
+            .addStringOption((o) => o.setName('nom').setDescription('Nom du lot (par défaut : nom de la session)').setMaxLength(40)),
         ),
       feature: 'massdm.manage',
       category: '📢 Publications',
       help: [
         { usage: '/massdm create <nom> [role] [cles]', description: 'Préparer un MP groupé avec clés d’accès', feature: 'massdm.manage' },
         { usage: '/massdm open|export|list', description: 'Envoyer, relancer, exporter les clés pour Roblox', feature: 'massdm.manage' },
-        { usage: '/massdm sessiontest <session> [cible]', description: 'MP aux participants (confirmés) d’une session de test', feature: 'massdm.manage' },
+        { usage: '/massdm sessiontest <session> [cible] [cles]', description: 'Lot de MP aux participants (confirmés) d’une session de test', feature: 'massdm.manage' },
       ],
       autocomplete: (i) => (i.options.getFocused(true).name === 'session' ? sessionAutocomplete(i) : campaignAutocomplete(i)),
       async execute(i) {
         const sub = i.options.getSubcommand();
-        if (sub === 'sessiontest') return startSessionDm(i);
+        if (sub === 'sessiontest') {
+          const session = sessions.get(i.options.getInteger('session', true));
+          if (!session) return fail(i, 'Session introuvable : choisis-la dans la liste.');
+          const target = i.options.getString('cible') ?? 'confirmes';
+          if (!isSessionTarget(target)) return fail(i, 'Cible inconnue.');
+          if (!sessionRecipients(session.id, target).length) {
+            return fail(
+              i,
+              target === 'confirmes'
+                ? 'Personne n’a encore confirmé sa présence pour cette session. Envoie d’abord `/rappel`, ou choisis la cible « Tous les inscrits ».'
+                : 'Aucun participant pour cette session.',
+            );
+          }
+          const askedName = i.options.getString('nom')?.trim();
+          if (askedName && campaigns.byName(askedName)) return fail(i, `Le lot « ${askedName} » existe déjà : choisis un autre nom ou ouvre-le avec \`/massdm open\`.`);
+          // Un vrai lot : visible dans /massdm list et /massdm open, avec suivi, relance des échecs et export des clés.
+          const id = campaigns.create({
+            name: askedName || campaigns.uniqueName(session.name),
+            roleId: null,
+            withKeys: i.options.getBoolean('cles') ?? false,
+            createdBy: i.user.id,
+            sessionId: session.id,
+            sessionTarget: target,
+          });
+          campaigns.setMessage(id, `🎮 ${truncate(session.name, 150)}`, '');
+          return openModal(i, messageModal(campaigns.get(id)!));
+        }
         if (sub === 'list') {
           const list = campaigns.list();
           const e = brandEmbed({ title: '📨 Envois groupés', description: list.length ? undefined : 'Aucun lot. Crée-en un avec `/massdm create`.' });
           for (const c of list.slice(0, 25)) {
             const n = campaigns.counts(c.id);
-            e.addFields({ name: `${c.name} — ${STATUS_LABEL[c.status]}`, value: `<@&${c.role_id}> • ${n.sent}/${n.total} reçu(s), ${n.failed} échec(s)${c.with_keys ? ' • 🔑 clés' : ''} • créé ${discordTs(c.created_at, 'R')}` });
+            e.addFields({ name: `${c.name} — ${STATUS_LABEL[c.status]}`, value: `${c.session_id ? `🎮 ${sessionLabel(c.session_id, c.session_target)}` : `<@&${c.role_id}>`} • ${n.sent}/${n.total} reçu(s), ${n.failed} échec(s)${c.with_keys ? ' • 🔑 clés' : ''} • créé ${discordTs(c.created_at, 'R')}` });
           }
           return ephemeral(i, e);
         }

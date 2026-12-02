@@ -461,4 +461,13 @@ ALTER TABLE test_session_participants ADD COLUMN confirmed_at INTEGER;
 ALTER TABLE test_session_participants ADD COLUMN reminded_at INTEGER;
 `,
   },
+  {
+    id: 5,
+    name: 'massdm_sessions',
+    sql: `
+-- Un lot d'envoi peut cibler les participants d'une session de test (au lieu d'un rôle)
+ALTER TABLE dm_campaigns ADD COLUMN session_id INTEGER;
+ALTER TABLE dm_campaigns ADD COLUMN session_target TEXT;
+`,
+  },
 ];
