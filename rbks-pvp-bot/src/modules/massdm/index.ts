@@ -23,7 +23,7 @@ import { audit } from '../audit/audit';
 import { campaigns, recipients, type Campaign } from './massdm.repo';
 import { SESSION_TARGETS, isSessionTarget, sessionAutocomplete, sessionLabel, sessionRecipients } from './session';
 import { sessions } from '../community/testsessions';
-import { PLACEHOLDERS, SESSION_PLACEHOLDERS, SEND_DELAY_MS, dmEmbed, exportCsv, exportJson, exportLua, isRunning, refreshRecipients, runCampaign } from './massdm.service';
+import { PLACEHOLDERS, SESSION_PLACEHOLDERS, SEND_DELAY_MS, myKeysEmbed, dmEmbed, exportCsv, exportJson, exportLua, isRunning, refreshRecipients, runCampaign } from './massdm.service';
 
 const P = 'mdm';
 const STATUS_LABEL: Record<Campaign['status'], string> = { draft: '📝 Brouillon', sending: '📨 Envoi en cours', done: '✅ Envoyé' };
@@ -340,11 +340,7 @@ export const massdmModule: BotModule = {
       category: '💬 Communauté',
       help: [{ usage: '/macle', description: 'Retrouver ta clé d’accès au jeu' }],
       async execute(i) {
-        const keys = recipients.keysForUser(i.user.id);
-        if (!keys.length) return ephemeral(i, infoEmbed('Tu n’as pas encore de clé d’accès. Elles sont envoyées aux membres acceptés pour les phases de test.'));
-        const e = brandEmbed({ title: '🔑 Tes clés d’accès', description: 'Elles sont **personnelles** : ne les partage avec personne.' });
-        for (const k of keys.slice(0, 10)) e.addFields({ name: k.campaign_title || k.campaign_name, value: `\`\`\`\n${k.access_key}\n\`\`\`` });
-        return ephemeral(i, e);
+        return ephemeral(i, myKeysEmbed(i.user.id));
       },
     },
   ],

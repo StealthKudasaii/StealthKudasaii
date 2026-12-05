@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { BUG_STATUS, SUGGESTION_STATUS, type BugStatus, type SuggestionStatus } from '../../config/constants';
 import { suggestions, setSuggestionStatus } from '../../modules/community/suggestions';
 import { addBugNote, attachmentsOf, bugs, setBugStatus, refreshBug } from '../../modules/community/bugs';
-import { cancelSession, createSession, sessions } from '../../modules/community/testsessions';
+import { cancelSession, createSession, sessionBoardChannelId, sessions } from '../../modules/community/testsessions';
 import { createPoll, endPoll, optionsOf, parsePollOptions, polls } from '../../modules/community/polls';
 import { channelId } from '../../core/resources';
 import { parseDuration } from '../../core/time';
@@ -75,7 +75,8 @@ export function communityRouter(): Router {
       list: sessions.list().map((s) => ({ ...s, participants: sessions.participants(s.id) })),
       channels: guildTextChannels(),
       roles: guildRoles(),
-      defaultChannel: channelId('testers'),
+      defaultChannel: sessionBoardChannelId() ? null : channelId('testers'),
+      boardChannel: sessionBoardChannelId(),
     });
   });
 
@@ -90,7 +91,7 @@ export function communityRouter(): Router {
       const startsAt = field.date(req.body, 'starts_at');
       const slots = field.int(req.body, 'slots', 1, 500);
       const channel = field.id(req.body, 'channel');
-      if (!name || !startsAt || !slots || !channel) throw new FormError('Nom, date, nombre de places et salon obligatoires.');
+      if (!name || !startsAt || !slots) throw new FormError('Nom, date et nombre de places obligatoires.');
       if (startsAt < Date.now()) throw new FormError('La date est déjà passée.');
       const s = await createSession({
         name,

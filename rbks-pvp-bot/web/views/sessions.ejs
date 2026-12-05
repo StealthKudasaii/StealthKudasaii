@@ -25,7 +25,7 @@
       <div><label>Places</label><input type="number" name="slots" min="1" max="500" value="10" required></div>
       <div><label>Durée (minutes, facultatif)</label><input type="number" name="duration" min="5" max="1440"></div>
       <div><label>Rôle autorisé</label><%- include('partials/role-select', { name: 'role', selected: null, roles }) %></div>
-      <div><label>Salon de publication</label><%- include('partials/channel-select', { name: 'channel', selected: defaultChannel }) %></div>
+      <div><label>Message séparé dans un salon (facultatif)</label><%- include('partials/channel-select', { name: 'channel', selected: defaultChannel, emptyLabel: boardChannel ? 'panneau des sessions uniquement' : 'aucun' }) %></div>
     </div>
     <label>Description</label><textarea name="description" maxlength="1500"></textarea>
     <label class="check"><input type="checkbox" name="ping"> Mentionner le rôle « Sessions de test »</label>

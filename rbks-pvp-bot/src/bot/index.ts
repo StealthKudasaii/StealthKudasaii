@@ -24,6 +24,7 @@ import { massdmModule } from '../modules/massdm';
 import { resumeCampaigns } from '../modules/massdm/massdm.service';
 import { welcomeModule, loadInviteCache } from '../modules/welcome';
 import { rewardsModule } from '../modules/rewards';
+import { sessionBoardModule, scheduleBoardRefresh } from '../modules/community/sessionboard';
 import { attachRewardTracking } from '../modules/rewards/rewards.service';
 
 const log = childLogger('bot');
@@ -43,6 +44,7 @@ export const MODULES = [
   massdmModule,
   welcomeModule,
   rewardsModule,
+  sessionBoardModule,
 ];
 
 let registered = false;
@@ -85,6 +87,7 @@ export async function startBot() {
     applyPresence();
     await loadInviteCache(guild);
     resumeCampaigns();
+    scheduleBoardRefresh();
     // Annonce dans les logs la dernière mise à jour automatique (ou son annulation).
     const deploy = readDeployInfo();
     if (deploy && !deploy.announced) {

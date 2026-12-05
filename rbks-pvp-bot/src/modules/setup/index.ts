@@ -10,6 +10,8 @@ import { getSetting, setSetting } from '../../core/settings';
 import { channelId, listResources } from '../../core/resources';
 import { allChannelSpecs, type ChannelKey } from '../../config/layout';
 import { welcomeChannelId } from '../welcome';
+import { publishBoard } from '../community/sessionboard';
+import { sessionBoardChannelId } from '../community/testsessions';
 import { childLogger } from '../../core/logger';
 import { audit } from '../audit/audit';
 import { applyCleanup, computeCleanup, runSetup, type PlanItem, type SetupResult } from './setup.service';
@@ -38,6 +40,7 @@ const LOCKED_MESSAGE =
 const CHANNEL_FUNCTIONS: { key: string; label: string; voice: boolean }[] = [
   ...allChannelSpecs().map((s) => ({ key: s.key as string, label: `${s.type === ChannelType.GuildVoice ? '🔊 ' : '#'}${s.name}`, voice: s.type === ChannelType.GuildVoice })),
   { key: 'roadmap', label: 'Roadmap (par défaut #release)', voice: false },
+  { key: 'sessions', label: 'Panneau des sessions de test', voice: false },
 ];
 
 const ACTION_LABEL: Record<PlanItem['action'], string> = { create: '🆕 à créer', adopt: '🔗 existant repris', fix: '🔧 à corriger', ok: '✅ conforme', skip: '⏭️ ignoré' };
@@ -78,6 +81,7 @@ export async function publishAllPanels(): Promise<string[]> {
     ['Suggestions', publishSuggestionPanel],
     ['Bugs', publishBugPanel],
     ['Roadmap', () => syncRoadmap(false)],
+    ['Sessions de test', async () => { if (!(await publishBoard())) throw new Error('salon non choisi (/testsession panneau)'); }],
   ];
   for (const [name, fn] of steps) {
     try {
@@ -222,7 +226,7 @@ export const setupModule: BotModule = {
         const overrides = { ...getSetting('channels.overrides') };
         if (sub === 'voir') {
           const lines = CHANNEL_FUNCTIONS.map((f) => {
-            const id = f.key === 'roadmap' ? (overrides.roadmap ?? channelId('release')) : f.key === 'welcome' ? welcomeChannelId() : channelId(f.key as ChannelKey);
+            const id = f.key === 'roadmap' ? (overrides.roadmap ?? channelId('release')) : f.key === 'welcome' ? welcomeChannelId() : f.key === 'sessions' ? sessionBoardChannelId() : channelId(f.key as ChannelKey);
             return `**${f.label}** → ${id ? `<#${id}>` : '*non défini*'}${overrides[f.key] ? ' *(choisi à la main)*' : ''}`;
           });
           return ephemeral(i, brandEmbed({ title: '💬 Salons utilisés par le bot', description: truncate(lines.join('\n'), 4000) }));
@@ -240,6 +244,7 @@ export const setupModule: BotModule = {
         overrides[key] = ch.id;
         setSetting('channels.overrides', overrides);
         await audit({ type: 'admin', action: 'channel_assign', actorId: i.user.id, target: key, message: `Salon de « ${fn.label} » : <#${ch.id}>.` });
+        if (key === 'sessions') await publishBoard().catch(() => undefined);
         return ephemeral(i, successEmbed(`**${fn.label}** utilise maintenant <#${ch.id}>. Aucun salon n’a été modifié.${['rules', 'notifications', 'open_ticket', 'suggestions', 'bugs'].includes(key) ? '\nPour y déplacer le panneau correspondant : `/setup panneaux`.' : ''}`));
       },
     },

@@ -9,10 +9,10 @@ import { brandEmbed, warnEmbed } from '../../bot/ui/embeds';
 import { fetchMessage, fetchTextChannel, upsertMessage } from '../../bot/messages';
 import { getGuild, tryGetGuild } from '../../bot/client';
 import { channelId } from '../../core/resources';
-import { getSetting } from '../../core/settings';
+import { getSetting, setSetting } from '../../core/settings';
 import { withLock } from '../../core/guards';
 import { discordTs, formatDate, formatDuration, parseDate } from '../../core/time';
-import { truncate } from '../../core/text';
+import { normalizeName, truncate } from '../../core/text';
 import { childLogger } from '../../core/logger';
 import { audit } from '../audit/audit';
 import { progress } from '../../core/progress';
@@ -52,7 +52,7 @@ export const sessions = {
   upcoming(): TestSession[] {
     return db().prepare("SELECT * FROM test_sessions WHERE status IN ('scheduled','live') ORDER BY starts_at").all() as TestSession[];
   },
-  create(s: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string; created_by: string }): number {
+  create(s: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string | null; created_by: string }): number {
     return Number(
       db()
         .prepare('INSERT INTO test_sessions (name, description, starts_at, duration_minutes, slots, role_id, channel_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -72,7 +72,7 @@ export const sessions = {
     db().prepare('SELECT user_id, status, created_at, confirmed_at, reminded_at FROM test_session_participants WHERE session_id = ? AND user_id = ?').get(id, userId) as Participant | undefined,
 };
 
-function sessionPayload(s: TestSession) {
+export function sessionPayload(s: TestSession) {
   const parts = sessions.participants(s.id);
   const registered = parts.filter((p) => p.status === 'registered');
   const waitlist = parts.filter((p) => p.status === 'waitlist');
@@ -98,19 +98,73 @@ function sessionPayload(s: TestSession) {
   return { embeds: [e], components: [row] };
 }
 
+// ───────────── Panneau des sessions (un message permanent, mis à jour) ─────────────
+
+const changeListeners: (() => void)[] = [];
+/** Le panneau des sessions s'abonne ici : chaque inscription, annulation ou changement d'état le met à jour. */
+export function onSessionsChanged(fn: () => void): void {
+  changeListeners.push(fn);
+}
+/** Publication immédiate du panneau (fournie par le module du panneau, pour éviter une dépendance circulaire). */
+let boardPublisher: (() => Promise<{ channelId: string; messageId: string } | null>) | null = null;
+export function setBoardPublisher(fn: typeof boardPublisher): void {
+  boardPublisher = fn;
+}
+
+export function sessionsChanged(): void {
+  for (const fn of changeListeners) {
+    try {
+      fn();
+    } catch {
+      /* sans effet sur l'appelant */
+    }
+  }
+}
+
+/** Salon du panneau : choisi avec /testsession panneau ou /salon, sinon un seul salon textuel dont le nom contient « session ». */
+export function sessionBoardChannelId(): string | null {
+  const configured = getSetting('channels.overrides')['sessions'];
+  if (configured) return configured;
+  const guild = tryGetGuild();
+  if (!guild) return null;
+  const found = [...guild.channels.cache.values()].filter((c) => c.type === ChannelType.GuildText && normalizeName(c.name).includes('session'));
+  return found.length === 1 ? found[0].id : null;
+}
+
 export async function refreshSession(id: number): Promise<void> {
+  sessionsChanged();
   const s = sessions.get(id);
   if (!s?.message_id) return;
   const msg = await fetchMessage(s.channel_id, s.message_id);
   await msg?.edit({ ...sessionPayload(s), allowedMentions: { parse: [] } }).catch((e) => log.warn({ err: e }, 'Mise à jour session impossible'));
 }
 
-export async function createSession(input: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string; created_by: string; ping: boolean }): Promise<TestSession> {
-  const id = sessions.create(input);
+/**
+ * channel_id null = mode panneau : la session apparaît uniquement dans le panneau des sessions (aucun message séparé).
+ * Un salon précis = ancien fonctionnement (un message par session).
+ */
+export async function createSession(input: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string | null; created_by: string; ping: boolean }): Promise<TestSession> {
+  const board = input.channel_id ? null : sessionBoardChannelId();
+  const target = input.channel_id ?? board ?? channelId('testers');
+  if (!target) throw new Error('Aucun salon pour les sessions : configure le panneau avec /testsession panneau.');
+  const id = sessions.create({ ...input, channel_id: target });
   const s = sessions.get(id)!;
   const pingRole = input.ping ? notificationRoleId('sessions') : null;
-  const loc = await upsertMessage(input.channel_id, {}, { ...sessionPayload(s), content: pingRole ? `<@&${pingRole}>` : undefined, allowedMentions: { roles: pingRole ? [pingRole] : [] } });
-  sessions.setMessage(id, loc.channelId, loc.messageId);
+  if (board) {
+    // Mention brève (le panneau, modifié, ne peut pas notifier), supprimée au bout de 2 h pour ne pas encombrer le salon.
+    if (pingRole) {
+      const ch = await fetchTextChannel(board);
+      const msg = await ch
+        ?.send({ content: `<@&${pingRole}> 🎮 Nouvelle session de test : **${s.name}** — ${discordTs(s.starts_at, 'F')}. Inscris-toi avec le panneau ci-dessus !`, allowedMentions: { roles: [pingRole] } })
+        .catch(() => null);
+      if (msg) setTimeout(() => void msg.delete().catch(() => undefined), 2 * 3600_000).unref?.();
+    }
+    sessionsChanged();
+  } else {
+    const loc = await upsertMessage(target, {}, { ...sessionPayload(s), content: pingRole ? `<@&${pingRole}>` : undefined, allowedMentions: { roles: pingRole ? [pingRole] : [] } });
+    sessions.setMessage(id, loc.channelId, loc.messageId);
+    sessionsChanged();
+  }
   await audit({ type: 'community', action: 'session_create', actorId: input.created_by, target: `Session n°${id}`, message: `Session de test « ${s.name} » planifiée le ${discordTs(s.starts_at, 'F')}.` });
   return sessions.get(id)!;
 }
@@ -129,7 +183,7 @@ export async function cancelSession(id: number, actorId: string): Promise<void> 
 }
 
 /** Inscription/désinscription atomique, avec promotion automatique de la liste d'attente. */
-async function toggle(s: TestSession, userId: string, join: boolean): Promise<string> {
+export async function toggle(s: TestSession, userId: string, join: boolean): Promise<string> {
   return withLock(`ts:${s.id}`, async () => {
     const existing = db().prepare('SELECT status FROM test_session_participants WHERE session_id = ? AND user_id = ?').get(s.id, userId) as { status: string } | undefined;
     if (join) {
@@ -170,7 +224,8 @@ export async function tickSessions(): Promise<void> {
             .catch(() => undefined);
         }
         const ch = await fetchTextChannel(s.channel_id);
-        if (ch && parts.length) await ch.send({ content: `⏰ **${s.name}** commence ${discordTs(s.starts_at, 'R')} ! ${parts.map((p) => `<@${p.user_id}>`).join(' ')}`.slice(0, 2000), allowedMentions: { users: parts.map((p) => p.user_id) } });
+        // En mode panneau (pas de message de session), le rappel passe uniquement en MP : pas de message dans le salon.
+        if (ch && parts.length && s.message_id) await ch.send({ content: `⏰ **${s.name}** commence ${discordTs(s.starts_at, 'R')} ! ${parts.map((p) => `<@${p.user_id}>`).join(' ')}`.slice(0, 2000), allowedMentions: { users: parts.map((p) => p.user_id) } });
       }
       if (s.status === 'scheduled' && s.starts_at <= now) {
         sessions.setStatus(s.id, 'live');
@@ -347,14 +402,20 @@ export const testSessionsModule: BotModule = {
             .addStringOption((o) => o.setName('description').setDescription('Description').setMaxLength(1500))
             .addIntegerOption((o) => o.setName('duree').setDescription('Durée en minutes').setMinValue(5).setMaxValue(1440))
             .addRoleOption((o) => o.setName('role').setDescription('Rôle autorisé à s’inscrire (ex. 🧪 Testeur)'))
-            .addChannelOption((o) => o.setName('salon').setDescription('Salon de publication (par défaut #testeurs)').addChannelTypes(ChannelType.GuildText))
+            .addChannelOption((o) => o.setName('salon').setDescription('Message séparé dans ce salon (par défaut : uniquement dans le panneau des sessions)').addChannelTypes(ChannelType.GuildText))
             .addBooleanOption((o) => o.setName('notifier').setDescription('Mentionner le rôle « Sessions de test »')),
         )
         .addSubcommand((s) => s.setName('list').setDescription('Sessions à venir'))
+        .addSubcommand((s) =>
+          s
+            .setName('panneau')
+            .setDescription('Publier le panneau permanent des sessions (inscriptions, clé, notifications)')
+            .addChannelOption((o) => o.setName('salon').setDescription('Salon du panneau (à choisir la première fois)').addChannelTypes(ChannelType.GuildText)),
+        )
         .addSubcommand((s) => s.setName('cancel').setDescription('Annuler une session').addIntegerOption((o) => o.setName('id').setDescription('Numéro de la session').setRequired(true).setMinValue(1))),
       feature: 'testsessions.manage',
       category: '💬 Communauté',
-      help: [{ usage: '/testsession create|list|cancel', description: 'Organiser des sessions de test', feature: 'testsessions.manage' }],
+      help: [{ usage: '/testsession create|list|cancel|panneau', description: 'Organiser des sessions de test (panneau permanent avec /testsession panneau)', feature: 'testsessions.manage' }],
       async execute(i) {
         const sub = i.options.getSubcommand();
         if (sub === 'list') {
@@ -366,6 +427,16 @@ export const testSessionsModule: BotModule = {
           }
           return ephemeral(i, e);
         }
+        if (sub === 'panneau') {
+          const ch = i.options.getChannel('salon');
+          if (ch) setSetting('channels.overrides', { ...getSetting('channels.overrides'), sessions: ch.id });
+          if (!sessionBoardChannelId()) return fail(i, 'Choisis le salon du panneau : `/testsession panneau salon:#ton-salon`.');
+          await deferEphemeral(i);
+          const loc = await boardPublisher?.();
+          if (!loc) return fail(i, 'Publication impossible (le bot peut-il écrire dans ce salon ?).');
+          await audit({ type: 'community', action: 'session_board', actorId: i.user.id, message: `Panneau des sessions de test publié dans <#${loc.channelId}>.` });
+          return ephemeral(i, `Panneau des sessions publié dans <#${loc.channelId}>. Il se met à jour tout seul : les nouvelles sessions y apparaissent sans autre message.`);
+        }
         if (sub === 'cancel') {
           const s = sessions.get(i.options.getInteger('id', true));
           if (!s) return fail(i, 'Session introuvable.');
@@ -375,7 +446,7 @@ export const testSessionsModule: BotModule = {
         const startsAt = parseDate(i.options.getString('date', true));
         if (!startsAt) return fail(i, 'Date invalide. Format attendu : JJ/MM/AAAA HH:MM');
         if (startsAt < Date.now()) return fail(i, 'La date est déjà passée.');
-        const channel = i.options.getChannel('salon')?.id ?? channelId('testers') ?? i.channelId;
+        const channel = i.options.getChannel('salon')?.id ?? (sessionBoardChannelId() ? null : (channelId('testers') ?? i.channelId));
         await deferEphemeral(i);
         const s = await createSession({
           name: i.options.getString('nom', true),
@@ -388,7 +459,7 @@ export const testSessionsModule: BotModule = {
           created_by: i.user.id,
           ping: i.options.getBoolean('notifier') ?? false,
         });
-        return ephemeral(i, `Session **n°${s.id}** publiée dans <#${s.channel_id}>.`);
+        return ephemeral(i, s.message_id ? `Session **n°${s.id}** publiée dans <#${s.channel_id}>.` : `Session **n°${s.id}** ajoutée au panneau des sessions <#${s.channel_id}>.`);
       },
     },
   ],

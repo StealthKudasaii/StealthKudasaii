@@ -181,3 +181,14 @@ export function exportLua(campaignId: number): string {
     '',
   ].join('\n');
 }
+
+/** Clés d'accès d'un membre (réponse privée de /macle et du bouton « Ma clé d'accès »). */
+export function myKeysEmbed(userId: string): EmbedBuilder {
+  const keys = recipients.keysForUser(userId);
+  if (!keys.length) {
+    return brandEmbed({ title: '🔑 Ta clé d’accès', description: 'Tu n’as pas encore de clé d’accès. Elles sont envoyées aux testeurs acceptés et aux participants des sessions de test.', timestamp: false });
+  }
+  const e = brandEmbed({ title: '🔑 Tes clés d’accès', description: 'Elles sont **personnelles** : ne les partage avec personne.', timestamp: false });
+  for (const k of keys.slice(0, 10)) e.addFields({ name: truncate(k.campaign_title || k.campaign_name, 256), value: `\`\`\`\n${k.access_key}\n\`\`\`` });
+  return e;
+}
