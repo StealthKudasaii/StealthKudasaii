@@ -3,7 +3,7 @@ import { BUG_STATUS, SUGGESTION_STATUS, type BugStatus, type SuggestionStatus } 
 import { suggestions, setSuggestionStatus } from '../../modules/community/suggestions';
 import { addBugNote, attachmentsOf, bugs, setBugStatus, refreshBug } from '../../modules/community/bugs';
 import { cancelSession, createSession, sessionBoardChannelId, sessions } from '../../modules/community/testsessions';
-import { createPoll, endPoll, optionsOf, parsePollOptions, polls } from '../../modules/community/polls';
+import { LETTERS, createPoll, endPoll, metaOf, optionsOf, parsePollOptions, polls } from '../../modules/community/polls';
 import { channelId } from '../../core/resources';
 import { parseDuration } from '../../core/time';
 import { sanitizeMentions } from '../../core/text';
@@ -75,6 +75,7 @@ export function communityRouter(): Router {
       list: sessions.list().map((s) => ({ ...s, participants: sessions.participants(s.id) })),
       channels: guildTextChannels(),
       roles: guildRoles(),
+      letters: LETTERS,
       defaultChannel: sessionBoardChannelId() ? null : channelId('testers'),
       boardChannel: sessionBoardChannelId(),
     });
@@ -112,8 +113,9 @@ export function communityRouter(): Router {
   r.get('/polls', requireFeature('polls.manage'), (_req, res) => {
     res.render('polls', {
       title: 'Sondages',
-      list: polls.list().map((p) => ({ ...p, opts: optionsOf(p), results: polls.results(p.id) })),
+      list: polls.list().map((p) => ({ ...p, opts: optionsOf(p), meta: metaOf(p), results: polls.results(p.id) })),
       channels: guildTextChannels(),
+      roles: guildRoles(),
     });
   });
 
@@ -121,8 +123,9 @@ export function communityRouter(): Router {
     action(req, res, '/polls', async () => {
       const end = field.int(req.body, 'end', 1, 1e9);
       if (end) {
-        if (!(await endPoll(end, req.member!.id))) throw new FormError('Sondage introuvable ou déjà terminé.');
-        return 'Sondage terminé.';
+        const conclusion = field.optStr(req.body, 'conclusion', 1000);
+        if (!(await endPoll(end, req.member!.id, conclusion))) throw new FormError('Sondage introuvable, ou déjà terminé sans nouvelle conclusion.');
+        return conclusion ? 'Sondage clôturé avec la décision de l’équipe.' : 'Sondage terminé.';
       }
       const question = field.str(req.body, 'question', 200);
       const channel = field.id(req.body, 'channel');
@@ -132,15 +135,24 @@ export function communityRouter(): Router {
       const durRaw = field.str(req.body, 'duration', 10);
       const duration = durRaw ? parseDuration(durRaw) : null;
       if (durRaw && !duration) throw new FormError('Durée invalide (ex. 30m, 2h, 3j).');
+      const image = field.optStr(req.body, 'image_url', 500);
+      if (image && !/^https?:\/\//.test(image)) throw new FormError('Lien d’image invalide.');
+      const multi = field.bool(req.body, 'multi');
       const p = await createPoll({
         question: sanitizeMentions(question),
+        description: field.str(req.body, 'description', 1000),
         options: parsed.options,
-        multi: field.bool(req.body, 'multi'),
+        meta: parsed.meta,
+        multi,
+        maxChoices: multi ? field.int(req.body, 'max_choices', 2, 20) : null,
         anonymous: field.bool(req.body, 'anonymous'),
         live: field.bool(req.body, 'live'),
         durationMs: duration,
         channelId: channel,
         createdBy: req.member!.id,
+        roleId: field.id(req.body, 'role'),
+        mentionRoleId: field.id(req.body, 'mention'),
+        imageUrl: image,
       });
       return `Sondage n°${p.id} publié.`;
     }),

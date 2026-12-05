@@ -470,4 +470,18 @@ ALTER TABLE dm_campaigns ADD COLUMN session_id INTEGER;
 ALTER TABLE dm_campaigns ADD COLUMN session_target TEXT;
 `,
   },
+  {
+    id: 6,
+    name: 'polls_v2',
+    sql: `
+-- Sondages complets : contexte, image, réponses détaillées, vote réservé à un rôle, conclusion du staff
+ALTER TABLE polls ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE polls ADD COLUMN image_url TEXT;
+ALTER TABLE polls ADD COLUMN option_meta TEXT;
+ALTER TABLE polls ADD COLUMN role_id TEXT;
+ALTER TABLE polls ADD COLUMN max_choices INTEGER;
+ALTER TABLE polls ADD COLUMN conclusion TEXT;
+ALTER TABLE polls ADD COLUMN closed_at INTEGER;
+`,
+  },
 ];

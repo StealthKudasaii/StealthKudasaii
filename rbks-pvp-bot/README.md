@@ -70,7 +70,7 @@ Toutes les commandes vérifient les permissions **côté serveur**. `/help` n’
 | Candidatures | `/wlcreate`, `/wledit`, `/wldelete`, `/wllist`, `/wlopen`, `/wlclose`, `/wlstats`, `/wlreview` |
 | Développement | `/release create/edit/status/list/delete/sync`, `/todo add/edit/status/list/remove`, `/roadmap view/add/edit/remove/status/progress/publish` |
 | Publications | `/patchnote create/edit`, `/announcement create/edit`, `/emojis`, `/massdm create/open/export/list/sessiontest` |
-| Communauté | `/suggestion`, `/bugreport`, `/bugs list/view`, `/testsession create/list/cancel/panneau`, `/rappel`, `/poll create/end`, `/notifications`, `/macle`, `/invites voir/classement`, `/rewards`, `/rewardsconfig`, `/rewardsadmin voir/resync/delier` |
+| Communauté | `/suggestion`, `/bugreport`, `/bugs list/view`, `/testsession create/list/cancel/panneau`, `/rappel`, `/poll create/end/resultats`, `/notifications`, `/macle`, `/invites voir/classement`, `/rewards`, `/rewardsconfig`, `/rewardsadmin voir/resync/delier` |
 
 ## Architecture
 

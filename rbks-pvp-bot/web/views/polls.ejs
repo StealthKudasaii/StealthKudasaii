@@ -2,14 +2,22 @@
 <div class="card">
   <h2>🗳️ Sondages</h2>
   <% if (!list.length) { %><div class="empty">Aucun sondage.</div><% } %>
-  <% for (const p of list) { const total = p.results.counts.reduce((a, b) => a + b, 0); %>
+  <% for (const p of list) { const total = p.results.counts.reduce((a, b) => a + b, 0); const max = Math.max(0, ...p.results.counts); %>
   <details>
     <summary><span>n°<%= p.id %> <b><%= p.question %></b></span><span class="row"><span class="badge"><%= p.results.voters %> votant(s)</span><span class="badge <%= p.status === 'open' ? 'ok' : '' %>"><%= p.status === 'open' ? '🟢 Ouvert' : '🏁 Terminé' %></span></span></summary>
-    <% p.opts.forEach((o, i) => { const pct = total ? Math.round(p.results.counts[i] / total * 100) : 0; %>
-      <div class="row" style="margin:6px 0"><span style="min-width:200px"><%= o %></span><span class="progress" style="flex:1"><span style="width:<%= pct %>%"></span></span><span class="muted"><%= p.results.counts[i] %> (<%= pct %>%)</span></div>
+    <% if (p.description) { %><div class="answer pre"><%= p.description %></div><% } %>
+    <% if (p.image_url && !p.image_url.startsWith('attachment://')) { %><p><img src="<%= p.image_url %>" alt="" style="max-width:320px;border-radius:8px"></p><% } %>
+    <% p.meta.forEach((m, i) => { const pct = total ? Math.round(p.results.counts[i] / total * 100) : 0; %>
+      <div class="row" style="margin:6px 0"><span style="min-width:240px"><%= m.emoji || letters[i] %> <b><%= m.label %></b><%= p.status === 'closed' && max > 0 && p.results.counts[i] === max ? ' 🏆' : '' %><% if (m.description) { %><br><span class="muted"><%= m.description %></span><% } %></span><span class="progress" style="flex:1"><span style="width:<%= pct %>%"></span></span><span class="muted"><%= p.results.counts[i] %> (<%= pct %>%)</span></div>
     <% }) %>
-    <p class="muted"><%= p.anonymous ? 'Anonyme' : 'Public' %> • <%= p.multi ? 'Choix multiples' : 'Choix unique' %> • <%= p.ends_at ? 'Fin : ' + fmt(p.ends_at) : 'Fermeture manuelle' %></p>
-    <% if (p.status === 'open') { %><form method="post" action="/polls"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="end" value="<%= p.id %>"><button class="btn-sm" type="submit">Terminer maintenant</button></form><% } %>
+    <p class="muted"><%= p.anonymous ? 'Anonyme' : 'Public' %> • <%= p.multi ? ('Choix multiples' + (p.max_choices ? ' (max ' + p.max_choices + ')' : '')) : 'Choix unique' %> • <%= p.live_results ? 'résultats en direct' : 'résultats à la fin' %><%= p.role_id ? ' • réservé à ' + ((roles.find(r => r.id === p.role_id) || {}).name || 'un rôle') : '' %> • <%= p.ends_at ? 'Fin : ' + fmt(p.ends_at) : 'Fermeture manuelle' %></p>
+    <% if (p.conclusion) { %><p><b>📌 Décision :</b> <%= p.conclusion %></p><% } %>
+    <form method="post" action="/polls">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="end" value="<%= p.id %>">
+      <label><%= p.status === 'open' ? 'Conclusion / décision de l’équipe (facultatif)' : 'Modifier la décision de l’équipe' %></label>
+      <textarea name="conclusion" maxlength="1000" rows="2"><%= p.conclusion || '' %></textarea>
+      <div class="actions"><button class="btn-sm <%= p.status === 'open' ? 'btn-primary' : '' %>" type="submit"><%= p.status === 'open' ? 'Terminer le sondage' : 'Enregistrer la décision' %></button></div>
+    </form>
   </details>
   <% } %>
 </div>
@@ -17,15 +25,22 @@
   <h2>➕ Nouveau sondage</h2>
   <form method="post" action="/polls">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label>Question</label><input type="text" name="question" maxlength="200" required>
-    <label>Réponses (une par ligne, 2 à 20)</label><textarea name="options" rows="5" required></textarea>
-    <div class="grid grid-2">
+    <label>Question</label><input type="text" name="question" maxlength="200" required placeholder="Quelle refonte du Raiton préférez-vous ?">
+    <label>Contexte (facultatif)</label><textarea name="description" maxlength="1000" rows="3" placeholder="Explique la décision : détails, enjeux…"></textarea>
+    <label>Réponses (une par ligne : [emoji] Réponse | détails facultatifs — 2 à 20)</label>
+    <textarea name="options" rows="5" required placeholder="⚡ Raiton rapide | Plus de vitesse, moins de dégâts&#10;💥 Raiton puissant | Plus de dégâts, recharge plus longue"></textarea>
+    <label>Image (lien, facultatif)</label><input type="url" name="image_url" placeholder="https://…">
+    <div class="hint">Pour joindre directement un fichier image, utilise <code>/poll create</code> sur Discord (option « image »).</div>
+    <div class="grid grid-3">
       <div><label>Durée (ex. 30m, 2h, 3j — vide = manuelle)</label><input type="text" name="duration" maxlength="10"></div>
       <div><label>Salon</label><%- include('partials/channel-select', { name: 'channel', selected: null }) %></div>
+      <div><label>Vote réservé au rôle (facultatif)</label><%- include('partials/role-select', { name: 'role', selected: null, roles }) %></div>
+      <div><label>Rôle à mentionner (facultatif)</label><%- include('partials/role-select', { name: 'mention', selected: null, roles }) %></div>
+      <div><label>Nombre max. de réponses (choix multiples)</label><input type="number" name="max_choices" min="2" max="20"></div>
     </div>
     <label class="check"><input type="checkbox" name="multi"> Choix multiples</label>
     <label class="check"><input type="checkbox" name="anonymous" checked> Votes anonymes</label>
-    <label class="check"><input type="checkbox" name="live" checked> Résultats visibles pendant le vote</label>
+    <label class="check"><input type="checkbox" name="live" checked> Résultats visibles pendant le vote (décoche pour les révéler à la fin)</label>
     <div class="actions"><button class="btn-primary" type="submit">Publier</button></div>
   </form>
 </div>
