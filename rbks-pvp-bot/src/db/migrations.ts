@@ -484,4 +484,13 @@ ALTER TABLE polls ADD COLUMN conclusion TEXT;
 ALTER TABLE polls ADD COLUMN closed_at INTEGER;
 `,
   },
+  {
+    id: 7,
+    name: 'session_edits',
+    sql: `
+-- Modification d'une session : raison affichée et date de la dernière modification
+ALTER TABLE test_sessions ADD COLUMN update_note TEXT;
+ALTER TABLE test_sessions ADD COLUMN updated_at INTEGER;
+`,
+  },
 ];

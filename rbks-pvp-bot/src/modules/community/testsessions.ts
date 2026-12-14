@@ -34,6 +34,8 @@ export interface TestSession {
   reminder_sent: number;
   created_by: string | null;
   created_at: number;
+  update_note: string | null;
+  updated_at: number | null;
 }
 
 interface Participant {
@@ -60,6 +62,15 @@ export const sessions = {
     );
   },
   setMessage: (id: number, ch: string, msg: string) => db().prepare('UPDATE test_sessions SET channel_id = ?, message_id = ? WHERE id = ?').run(ch, msg, id),
+  /** Modifie les champs indiqués (colonnes autorisées uniquement). */
+  update(id: number, patch: Partial<Pick<TestSession, 'name' | 'description' | 'starts_at' | 'duration_minutes' | 'slots' | 'role_id' | 'update_note' | 'reminder_sent'>>): void {
+    const allowed = new Set(['name', 'description', 'starts_at', 'duration_minutes', 'slots', 'role_id', 'update_note', 'reminder_sent']);
+    const entries = Object.entries(patch).filter(([k, v]) => v !== undefined && allowed.has(k));
+    if (!entries.length) return;
+    db()
+      .prepare(`UPDATE test_sessions SET ${entries.map(([k]) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
+      .run(...(entries.map(([, v]) => v) as never[]), Date.now(), id);
+  },
   setStatus: (id: number, status: TestSession['status']) => db().prepare('UPDATE test_sessions SET status = ? WHERE id = ?').run(status, id),
   markReminded: (id: number) => db().prepare('UPDATE test_sessions SET reminder_sent = 1 WHERE id = ?').run(id),
   participants: (id: number) => db().prepare('SELECT user_id, status, created_at, confirmed_at, reminded_at FROM test_session_participants WHERE session_id = ? ORDER BY created_at').all(id) as Participant[],
@@ -90,6 +101,7 @@ export function sessionPayload(s: TestSession) {
     },
   );
   if (waitlist.length) e.addFields({ name: `Liste d’attente (${waitlist.length})`, value: truncate(waitlist.map((p, i) => `${i + 1}. <@${p.user_id}>`).join('\n'), 1024) });
+  if (s.update_note) e.addFields({ name: '📝 Mise à jour', value: truncate(`${s.update_note}${s.updated_at ? ` (${discordTs(s.updated_at, 'R')})` : ''}`, 1024) });
   const open = s.status === 'scheduled';
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(cid('ts', 'join', s.id)).setLabel(registered.length >= s.slots ? 'Liste d’attente' : 'S’inscrire').setEmoji('✅').setStyle(ButtonStyle.Success).setDisabled(!open),
@@ -180,6 +192,118 @@ export async function cancelSession(id: number, actorId: string): Promise<void> 
     await m?.send({ embeds: [warnEmbed(`La session de test **${s.name}** prévue ${discordTs(s.starts_at, 'F')} est annulée.`)] }).catch(() => undefined);
   }
   await audit({ type: 'community', action: 'session_cancel', actorId, target: `Session n°${id}`, message: `Session de test « ${s.name} » annulée.` });
+}
+
+// ───────────── Modification d'une session (/testsession edit) ─────────────
+
+export interface SessionEdit {
+  name?: string;
+  description?: string;
+  starts_at?: number;
+  duration_minutes?: number | null;
+  slots?: number;
+  role_id?: string | null;
+}
+
+export interface SessionEditResult {
+  changes: string[];
+  promoted: string[];
+  demoted: string[];
+  notified: number;
+  failed: string[];
+}
+
+/**
+ * Applique les modifications, rééquilibre les places (liste d'attente ↔ inscrits), remet les confirmations
+ * à zéro si la date change, met à jour le panneau et prévient les participants en MP.
+ */
+export async function editSession(id: number, edit: SessionEdit, opts: { actorId: string; reason: string | null; notify: boolean }): Promise<SessionEditResult> {
+  return withLock(`ts:${id}`, async () => {
+    const s = sessions.get(id);
+    if (!s) throw new Error('Session introuvable.');
+    if (s.status === 'ended' || s.status === 'cancelled') throw new Error('Cette session est terminée ou annulée : elle ne peut plus être modifiée.');
+    if (edit.starts_at !== undefined && s.status === 'live') throw new Error('La session a déjà commencé : sa date ne peut plus changer.');
+
+    const changes: string[] = [];
+    if (edit.name !== undefined && edit.name !== s.name) changes.push(`Nom : ${s.name} → **${edit.name}**`);
+    if (edit.starts_at !== undefined && edit.starts_at !== s.starts_at) changes.push(`Date : ${discordTs(s.starts_at, 'F')} → **${discordTs(edit.starts_at, 'F')}**`);
+    if (edit.slots !== undefined && edit.slots !== s.slots) changes.push(`Places : ${s.slots} → **${edit.slots}**`);
+    if (edit.duration_minutes !== undefined && edit.duration_minutes !== s.duration_minutes) {
+      const f = (m: number | null) => (m ? formatDuration(m * 6e4) : 'non précisée');
+      changes.push(`Durée : ${f(s.duration_minutes)} → **${f(edit.duration_minutes)}**`);
+    }
+    if (edit.role_id !== undefined && edit.role_id !== s.role_id) changes.push(`Accès : ${s.role_id ? `<@&${s.role_id}>` : 'tout le monde'} → **${edit.role_id ? `<@&${edit.role_id}>` : 'tout le monde'}**`);
+    if (edit.description !== undefined && edit.description !== s.description) changes.push('Description mise à jour');
+    if (!changes.length && !opts.reason) throw new Error('Aucune modification : indique au moins un champ à changer, ou une raison.');
+
+    const dateChanged = edit.starts_at !== undefined && edit.starts_at !== s.starts_at;
+    sessions.update(id, {
+      ...edit,
+      update_note: opts.reason ?? (changes.length ? s.update_note : null),
+      ...(dateChanged ? { reminder_sent: 0 } : {}),
+    });
+    // Nouvelle date : on redemande à chacun s'il est disponible.
+    if (dateChanged) db().prepare('UPDATE test_session_participants SET confirmed_at = NULL, reminded_at = NULL WHERE session_id = ?').run(id);
+
+    // Rééquilibrage des places : la liste d'attente avance, ou les derniers inscrits y repassent en tête.
+    const promoted: string[] = [];
+    const demoted: string[] = [];
+    const after = sessions.get(id)!;
+    const registered = sessions.participants(id).filter((p) => p.status === 'registered');
+    if (registered.length > after.slots) {
+      for (const p of registered.slice(after.slots).reverse()) {
+        db().prepare("UPDATE test_session_participants SET status = 'waitlist', confirmed_at = NULL WHERE session_id = ? AND user_id = ?").run(id, p.user_id);
+        demoted.push(p.user_id);
+      }
+    } else {
+      const free = after.slots - registered.length;
+      for (const p of sessions.participants(id).filter((x) => x.status === 'waitlist').slice(0, free)) {
+        db().prepare("UPDATE test_session_participants SET status = 'registered' WHERE session_id = ? AND user_id = ?").run(id, p.user_id);
+        promoted.push(p.user_id);
+      }
+    }
+    await refreshSession(id);
+
+    // Messages privés : chacun reçoit ce qui le concerne.
+    const result: SessionEditResult = { changes, promoted, demoted, notified: 0, failed: [] };
+    const fresh = sessions.get(id)!;
+    const guild = tryGetGuild();
+    const summary = `${changes.length ? changes.map((c) => `• ${c}`).join('\n') : ''}${opts.reason ? `\n\n📝 **Raison :** ${opts.reason}` : ''}`.trim();
+    const targets = sessions.participants(id);
+    for (const p of targets) {
+      const isPromoted = promoted.includes(p.user_id);
+      const isDemoted = demoted.includes(p.user_id);
+      if (!opts.notify && !isPromoted && !isDemoted) continue;
+      const member = guild ? await guild.members.fetch(p.user_id).catch(() => null) : null;
+      if (!member) {
+        result.failed.push(p.user_id);
+        continue;
+      }
+      let payload;
+      if (isPromoted) {
+        payload = { embeds: [brandEmbed({ title: '🎮 Une place s’est libérée !', description: `Le nombre de places de **${fresh.name}** a augmenté : tu passes de la liste d’attente aux **inscrits** (${discordTs(fresh.starts_at, 'F')}).${summary ? `\n\n${summary}` : ''}` })] };
+      } else if (isDemoted) {
+        payload = { embeds: [warnEmbed(`Le nombre de places de **${fresh.name}** a été réduit : tu repasses en **tête de la liste d’attente**. Tu seras prévenu(e) si une place se libère.${summary ? `\n\n${summary}` : ''}`, 'Session de test modifiée')] };
+      } else if (dateChanged && p.status === 'registered') {
+        // Nouvelle date : demande de confirmation avec les boutons « Je serai là / Je ne peux plus ».
+        payload = reminderPayload(fresh, `🛠️ **La session a été modifiée.**\n${summary}`);
+      } else {
+        payload = { embeds: [brandEmbed({ title: `🛠️ Session de test modifiée : ${fresh.name}`, description: `${summary}\n\n📅 ${discordTs(fresh.starts_at, 'F')} (${discordTs(fresh.starts_at, 'R')})` })] };
+      }
+      const ok = await member.send(payload).then(() => true).catch(() => false);
+      if (ok) result.notified++;
+      else result.failed.push(p.user_id);
+      await new Promise((r) => setTimeout(r, REMINDER_DELAY_MS));
+    }
+    await audit({
+      type: 'community',
+      action: 'session_edit',
+      actorId: opts.actorId,
+      target: `Session n°${id}`,
+      message: `Session « ${fresh.name} » modifiée : ${changes.join(' ; ') || 'raison ajoutée'}${opts.reason ? ` — raison : ${opts.reason}` : ''}.`,
+    });
+    return result;
+  });
 }
 
 /** Inscription/désinscription atomique, avec promotion automatique de la liste d'attente. */
@@ -412,10 +536,41 @@ export const testSessionsModule: BotModule = {
             .setDescription('Publier le panneau permanent des sessions (inscriptions, clé, notifications)')
             .addChannelOption((o) => o.setName('salon').setDescription('Salon du panneau (à choisir la première fois)').addChannelTypes(ChannelType.GuildText)),
         )
-        .addSubcommand((s) => s.setName('cancel').setDescription('Annuler une session').addIntegerOption((o) => o.setName('id').setDescription('Numéro de la session').setRequired(true).setMinValue(1))),
+        .addSubcommand((s) => s.setName('cancel').setDescription('Annuler une session').addIntegerOption((o) => o.setName('id').setDescription('Session').setRequired(true).setMinValue(1).setAutocomplete(true)))
+        .addSubcommand((s) =>
+          s
+            .setName('edit')
+            .setDescription('Modifier une session (places, date, durée…) et prévenir les participants')
+            .addIntegerOption((o) => o.setName('session').setDescription('Session à modifier').setRequired(true).setAutocomplete(true))
+            .addIntegerOption((o) => o.setName('places').setDescription('Nouveau nombre de places').setMinValue(1).setMaxValue(500))
+            .addStringOption((o) => o.setName('date').setDescription('Nouvelle date et heure (JJ/MM/AAAA HH:MM)').setMaxLength(20))
+            .addIntegerOption((o) => o.setName('duree').setDescription('Nouvelle durée en minutes').setMinValue(5).setMaxValue(1440))
+            .addStringOption((o) => o.setName('nom').setDescription('Nouveau nom').setMaxLength(100))
+            .addStringOption((o) => o.setName('description').setDescription('Nouvelle description').setMaxLength(1500))
+            .addRoleOption((o) => o.setName('role').setDescription('Réserver la session à ce rôle'))
+            .addBooleanOption((o) => o.setName('ouvrir_a_tous').setDescription('Retirer la restriction de rôle'))
+            .addStringOption((o) => o.setName('raison').setDescription('Raison du changement (affichée sur la session et dans les MP)').setMaxLength(300))
+            .addBooleanOption((o) => o.setName('notifier').setDescription('Prévenir les participants en MP (par défaut : oui)')),
+        ),
       feature: 'testsessions.manage',
       category: '💬 Communauté',
-      help: [{ usage: '/testsession create|list|cancel|panneau', description: 'Organiser des sessions de test (panneau permanent avec /testsession panneau)', feature: 'testsessions.manage' }],
+      help: [
+        { usage: '/testsession create|list|cancel|panneau', description: 'Organiser des sessions de test (panneau permanent avec /testsession panneau)', feature: 'testsessions.manage' },
+        { usage: '/testsession edit <session> [places] [date] [duree] [raison]…', description: 'Modifier une session et prévenir les participants', feature: 'testsessions.manage' },
+      ],
+      async autocomplete(i) {
+        const q = String(i.options.getFocused()).toLowerCase();
+        await i.respond(
+          sessions
+            .upcoming()
+            .filter((s) => `${s.id} ${s.name}`.toLowerCase().includes(q))
+            .slice(0, 25)
+            .map((s) => {
+              const n = sessions.participants(s.id).filter((p) => p.status === 'registered').length;
+              return { name: truncate(`n°${s.id} — ${s.name} (${formatDate(s.starts_at)}) • ${n}/${s.slots} inscrits`, 100), value: s.id };
+            }),
+        );
+      },
       async execute(i) {
         const sub = i.options.getSubcommand();
         if (sub === 'list') {
@@ -436,6 +591,47 @@ export const testSessionsModule: BotModule = {
           if (!loc) return fail(i, 'Publication impossible (le bot peut-il écrire dans ce salon ?).');
           await audit({ type: 'community', action: 'session_board', actorId: i.user.id, message: `Panneau des sessions de test publié dans <#${loc.channelId}>.` });
           return ephemeral(i, `Panneau des sessions publié dans <#${loc.channelId}>. Il se met à jour tout seul : les nouvelles sessions y apparaissent sans autre message.`);
+        }
+        if (sub === 'edit') {
+          const s = sessions.get(i.options.getInteger('session', true));
+          if (!s) return fail(i, 'Session introuvable : choisis-la dans la liste.');
+          const edit: SessionEdit = {};
+          const dateRaw = i.options.getString('date');
+          if (dateRaw) {
+            const d = parseDate(dateRaw);
+            if (!d) return fail(i, 'Date invalide. Format attendu : JJ/MM/AAAA HH:MM');
+            if (d < Date.now()) return fail(i, 'La nouvelle date est déjà passée.');
+            edit.starts_at = d;
+          }
+          const places = i.options.getInteger('places');
+          if (places !== null) edit.slots = places;
+          const duree = i.options.getInteger('duree');
+          if (duree !== null) edit.duration_minutes = duree;
+          const nom = i.options.getString('nom')?.trim();
+          if (nom) edit.name = nom;
+          const desc = i.options.getString('description');
+          if (desc !== null) edit.description = desc.trim();
+          const role = i.options.getRole('role');
+          if (role) edit.role_id = role.id;
+          else if (i.options.getBoolean('ouvrir_a_tous')) edit.role_id = null;
+          await deferEphemeral(i);
+          let res: SessionEditResult;
+          try {
+            res = await editSession(s.id, edit, { actorId: i.user.id, reason: i.options.getString('raison')?.trim() || null, notify: i.options.getBoolean('notifier') ?? true });
+          } catch (e) {
+            return fail(i, (e as Error).message);
+          }
+          const e = brandEmbed({
+            title: `🛠️ Session modifiée — ${sessions.get(s.id)!.name}`,
+            description:
+              (res.changes.length ? res.changes.map((c) => `• ${c}`).join('\n') : '• Raison ajoutée') +
+              (res.promoted.length ? `\n\n⬆️ Passés de la liste d’attente aux inscrits : ${res.promoted.map((u) => `<@${u}>`).join(', ')}` : '') +
+              (res.demoted.length ? `\n\n⬇️ Repassés en liste d’attente (places réduites) : ${res.demoted.map((u) => `<@${u}>`).join(', ')}` : '') +
+              (edit.starts_at !== undefined ? '\n\n📅 Nouvelle date : les confirmations ont été remises à zéro, les inscrits ont reçu les boutons « Je serai là / Je ne peux plus ».' : '') +
+              `\n\n📨 ${res.notified} participant(s) prévenu(s) en MP${res.failed.length ? `, ${res.failed.length} injoignable(s) (MP fermés ou partis)` : ''}.`,
+            color: COLORS.success,
+          });
+          return ephemeral(i, e);
         }
         if (sub === 'cancel') {
           const s = sessions.get(i.options.getInteger('id', true));

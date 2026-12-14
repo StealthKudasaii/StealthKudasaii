@@ -59,6 +59,7 @@ function sessionEmbed(s: TestSession): EmbedBuilder {
   if (s.role_id) extra.push(`🔒 réservée à <@&${s.role_id}>`);
   extra.push(`👥 ${n.registered} inscrit(s)${n.confirmed ? ` • ✅ ${n.confirmed} confirmé(s)` : ''}`);
   e.addFields({ name: '​', value: extra.join(' • ') });
+  if (s.update_note) e.addFields({ name: '📝 Mise à jour', value: truncate(`${s.update_note}${s.updated_at ? ` (${discordTs(s.updated_at, 'R')})` : ''}`, 300) });
   return e.setFooter({ text: `Session n°${s.id}` });
 }
 
