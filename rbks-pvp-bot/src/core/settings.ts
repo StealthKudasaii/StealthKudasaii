@@ -47,6 +47,10 @@ export const SETTING_DEFAULTS = {
   'suggestions.cooldownSeconds': 300,
   'bugs.cooldownSeconds': 120,
   'testsessions.reminderMinutes': 30,
+  /** Parcours des testeurs : candidature acceptée → Nouveau testeur → (présent à une session) → Testeur confirmé. */
+  'testers.newRoleId': '' as string,
+  'testers.confirmedRoleId': '' as string,
+  'testers.minAttendanceMinutes': 10,
   /** Messages « panneau » publiés par le bot (clé → salon/message). */
   'panels': {} as Record<string, { channelId: string; messageId: string }>,
   'internal.lastBackup': 0,

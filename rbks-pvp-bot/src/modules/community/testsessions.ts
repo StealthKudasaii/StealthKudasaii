@@ -36,6 +36,7 @@ export interface TestSession {
   created_at: number;
   update_note: string | null;
   updated_at: number | null;
+  priority_new: number;
 }
 
 interface Participant {
@@ -46,6 +47,19 @@ interface Participant {
   reminded_at: number | null;
 }
 
+/** Nouveau testeur = a le rôle « Nouveau testeur » configuré avec /testeurs roles. */
+export function isNewTester(userId: string): boolean {
+  const role = getSetting('testers.newRoleId');
+  return !!role && !!tryGetGuild()?.members.cache.get(userId)?.roles.cache.has(role);
+}
+
+/** Liste d'attente dans l'ordre de passage : les nouveaux testeurs d'abord si la session leur donne la priorité. */
+export function orderedWaitlist(s: Pick<TestSession, 'id' | 'priority_new'>): Participant[] {
+  const list = sessions.participants(s.id).filter((p) => p.status === 'waitlist');
+  if (!s.priority_new) return list;
+  return [...list.filter((p) => isNewTester(p.user_id)), ...list.filter((p) => !isNewTester(p.user_id))];
+}
+
 export const sessions = {
   get: (id: number) => db().prepare('SELECT * FROM test_sessions WHERE id = ?').get(id) as TestSession | undefined,
   list(limit = 50): TestSession[] {
@@ -54,17 +68,17 @@ export const sessions = {
   upcoming(): TestSession[] {
     return db().prepare("SELECT * FROM test_sessions WHERE status IN ('scheduled','live') ORDER BY starts_at").all() as TestSession[];
   },
-  create(s: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string | null; created_by: string }): number {
+  create(s: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string | null; created_by: string; priority_new?: boolean }): number {
     return Number(
       db()
-        .prepare('INSERT INTO test_sessions (name, description, starts_at, duration_minutes, slots, role_id, channel_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(s.name, s.description, s.starts_at, s.duration_minutes, s.slots, s.role_id, s.channel_id, s.created_by, Date.now()).lastInsertRowid,
+        .prepare('INSERT INTO test_sessions (name, description, starts_at, duration_minutes, slots, role_id, channel_id, created_by, created_at, priority_new) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(s.name, s.description, s.starts_at, s.duration_minutes, s.slots, s.role_id, s.channel_id, s.created_by, Date.now(), s.priority_new ? 1 : 0).lastInsertRowid,
     );
   },
   setMessage: (id: number, ch: string, msg: string) => db().prepare('UPDATE test_sessions SET channel_id = ?, message_id = ? WHERE id = ?').run(ch, msg, id),
   /** Modifie les champs indiqués (colonnes autorisées uniquement). */
-  update(id: number, patch: Partial<Pick<TestSession, 'name' | 'description' | 'starts_at' | 'duration_minutes' | 'slots' | 'role_id' | 'update_note' | 'reminder_sent'>>): void {
-    const allowed = new Set(['name', 'description', 'starts_at', 'duration_minutes', 'slots', 'role_id', 'update_note', 'reminder_sent']);
+  update(id: number, patch: Partial<Pick<TestSession, 'name' | 'description' | 'starts_at' | 'duration_minutes' | 'slots' | 'role_id' | 'update_note' | 'reminder_sent' | 'priority_new'>>): void {
+    const allowed = new Set(['name', 'description', 'starts_at', 'duration_minutes', 'slots', 'role_id', 'update_note', 'reminder_sent', 'priority_new']);
     const entries = Object.entries(patch).filter(([k, v]) => v !== undefined && allowed.has(k));
     if (!entries.length) return;
     db()
@@ -86,14 +100,14 @@ export const sessions = {
 export function sessionPayload(s: TestSession) {
   const parts = sessions.participants(s.id);
   const registered = parts.filter((p) => p.status === 'registered');
-  const waitlist = parts.filter((p) => p.status === 'waitlist');
+  const waitlist = orderedWaitlist(s);
   const st = SESSION_STATUS[s.status];
   const e = brandEmbed({ title: `🎮 ${s.name}`, description: s.description || undefined, color: s.status === 'scheduled' ? COLORS.info : st.color, footerExtra: `Session n°${s.id}` }).addFields(
     { name: 'Date', value: `${discordTs(s.starts_at, 'F')}\n${discordTs(s.starts_at, 'R')}`, inline: true },
     { name: 'Durée', value: s.duration_minutes ? formatDuration(s.duration_minutes * 6e4) : '—', inline: true },
     { name: 'Statut', value: `${st.emoji} ${st.label}`, inline: true },
     { name: 'Places', value: `${registered.length} / ${s.slots} (${Math.max(0, s.slots - registered.length)} restante(s))`, inline: true },
-    { name: 'Accès', value: s.role_id ? `<@&${s.role_id}>` : 'Tout le monde', inline: true },
+    { name: 'Accès', value: `${s.role_id ? `<@&${s.role_id}>` : 'Tout le monde'}${s.priority_new ? '\n⭐ Priorité aux nouveaux testeurs' : ''}`, inline: true },
     { name: '​', value: '​', inline: true },
     {
       name: `Inscrits (${registered.length})${registered.some((p) => p.confirmed_at) ? ` — ✅ ${registered.filter((p) => p.confirmed_at).length} confirmé(s)` : ''}`,
@@ -121,6 +135,12 @@ export function onSessionsChanged(fn: () => void): void {
 let boardPublisher: (() => Promise<{ channelId: string; messageId: string } | null>) | null = null;
 export function setBoardPublisher(fn: typeof boardPublisher): void {
   boardPublisher = fn;
+}
+
+const endedListeners: ((s: TestSession) => Promise<void> | void)[] = [];
+/** Appelé quand une session passe à « terminée » (confirmation des nouveaux testeurs présents). */
+export function onSessionEnded(fn: (s: TestSession) => Promise<void> | void): void {
+  endedListeners.push(fn);
 }
 
 export function sessionsChanged(): void {
@@ -155,25 +175,26 @@ export async function refreshSession(id: number): Promise<void> {
  * channel_id null = mode panneau : la session apparaît uniquement dans le panneau des sessions (aucun message séparé).
  * Un salon précis = ancien fonctionnement (un message par session).
  */
-export async function createSession(input: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string | null; created_by: string; ping: boolean }): Promise<TestSession> {
+export async function createSession(input: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string | null; created_by: string; ping: boolean; priority_new?: boolean; mention_role_id?: string | null }): Promise<TestSession> {
   const board = input.channel_id ? null : sessionBoardChannelId();
   const target = input.channel_id ?? board ?? channelId('testers');
   if (!target) throw new Error('Aucun salon pour les sessions : configure le panneau avec /testsession panneau.');
   const id = sessions.create({ ...input, channel_id: target });
   const s = sessions.get(id)!;
-  const pingRole = input.ping ? notificationRoleId('sessions') : null;
+  const pingRoles = [...new Set([input.ping ? notificationRoleId('sessions') : null, input.mention_role_id ?? null].filter((x): x is string => !!x))];
+  const pingRole = pingRoles.length ? pingRoles.map((r) => `<@&${r}>`).join(' ') : null;
   if (board) {
     // Mention brève (le panneau, modifié, ne peut pas notifier), supprimée au bout de 2 h pour ne pas encombrer le salon.
     if (pingRole) {
       const ch = await fetchTextChannel(board);
       const msg = await ch
-        ?.send({ content: `<@&${pingRole}> 🎮 Nouvelle session de test : **${s.name}** — ${discordTs(s.starts_at, 'F')}. Inscris-toi avec le panneau ci-dessus !`, allowedMentions: { roles: [pingRole] } })
+        ?.send({ content: `${pingRole} 🎮 Nouvelle session de test : **${s.name}** — ${discordTs(s.starts_at, 'F')}${s.priority_new ? ' (⭐ priorité aux nouveaux testeurs)' : ''}. Inscris-toi avec le panneau ci-dessus !`, allowedMentions: { roles: pingRoles } })
         .catch(() => null);
       if (msg) setTimeout(() => void msg.delete().catch(() => undefined), 2 * 3600_000).unref?.();
     }
     sessionsChanged();
   } else {
-    const loc = await upsertMessage(target, {}, { ...sessionPayload(s), content: pingRole ? `<@&${pingRole}>` : undefined, allowedMentions: { roles: pingRole ? [pingRole] : [] } });
+    const loc = await upsertMessage(target, {}, { ...sessionPayload(s), content: pingRole ?? undefined, allowedMentions: { roles: pingRoles } });
     sessions.setMessage(id, loc.channelId, loc.messageId);
     sessionsChanged();
   }
@@ -203,6 +224,7 @@ export interface SessionEdit {
   duration_minutes?: number | null;
   slots?: number;
   role_id?: string | null;
+  priority_new?: number;
 }
 
 export interface SessionEditResult {
@@ -234,6 +256,7 @@ export async function editSession(id: number, edit: SessionEdit, opts: { actorId
     }
     if (edit.role_id !== undefined && edit.role_id !== s.role_id) changes.push(`Accès : ${s.role_id ? `<@&${s.role_id}>` : 'tout le monde'} → **${edit.role_id ? `<@&${edit.role_id}>` : 'tout le monde'}**`);
     if (edit.description !== undefined && edit.description !== s.description) changes.push('Description mise à jour');
+    if (edit.priority_new !== undefined && edit.priority_new !== s.priority_new) changes.push(edit.priority_new ? '⭐ Priorité aux nouveaux testeurs **activée**' : 'Priorité aux nouveaux testeurs désactivée');
     if (!changes.length && !opts.reason) throw new Error('Aucune modification : indique au moins un champ à changer, ou une raison.');
 
     const dateChanged = edit.starts_at !== undefined && edit.starts_at !== s.starts_at;
@@ -257,7 +280,7 @@ export async function editSession(id: number, edit: SessionEdit, opts: { actorId
       }
     } else {
       const free = after.slots - registered.length;
-      for (const p of sessions.participants(id).filter((x) => x.status === 'waitlist').slice(0, free)) {
+      for (const p of orderedWaitlist(after).slice(0, free)) {
         db().prepare("UPDATE test_session_participants SET status = 'registered' WHERE session_id = ? AND user_id = ?").run(id, p.user_id);
         promoted.push(p.user_id);
       }
@@ -320,7 +343,7 @@ export async function toggle(s: TestSession, userId: string, join: boolean): Pro
     if (!existing) return 'Tu n’es pas inscrit(e) à cette session.';
     db().prepare('DELETE FROM test_session_participants WHERE session_id = ? AND user_id = ?').run(s.id, userId);
     if (existing.status === 'registered') {
-      const next = db().prepare("SELECT user_id FROM test_session_participants WHERE session_id = ? AND status = 'waitlist' ORDER BY created_at LIMIT 1").get(s.id) as { user_id: string } | undefined;
+      const next = orderedWaitlist(s)[0];
       if (next) {
         db().prepare("UPDATE test_session_participants SET status = 'registered' WHERE session_id = ? AND user_id = ?").run(s.id, next.user_id);
         const m = await tryGetGuild()?.members.fetch(next.user_id).catch(() => null);
@@ -358,6 +381,7 @@ export async function tickSessions(): Promise<void> {
         sessions.setStatus(s.id, 'ended');
         progress(...sessions.participants(s.id).filter((x) => x.status === 'registered').map((x) => x.user_id));
         await refreshSession(s.id);
+        for (const fn of endedListeners) await Promise.resolve(fn(sessions.get(s.id)!)).catch((e) => log.warn({ err: e }, 'Traitement de fin de session impossible'));
       }
     } catch (e) {
       log.warn({ err: e, session: s.id }, 'Traitement de session impossible');
@@ -527,7 +551,9 @@ export const testSessionsModule: BotModule = {
             .addIntegerOption((o) => o.setName('duree').setDescription('Durée en minutes').setMinValue(5).setMaxValue(1440))
             .addRoleOption((o) => o.setName('role').setDescription('Rôle autorisé à s’inscrire (ex. 🧪 Testeur)'))
             .addChannelOption((o) => o.setName('salon').setDescription('Message séparé dans ce salon (par défaut : uniquement dans le panneau des sessions)').addChannelTypes(ChannelType.GuildText))
-            .addBooleanOption((o) => o.setName('notifier').setDescription('Mentionner le rôle « Sessions de test »')),
+            .addBooleanOption((o) => o.setName('notifier').setDescription('Mentionner le rôle « Sessions de test »'))
+            .addRoleOption((o) => o.setName('mention').setDescription('Mentionner aussi ce rôle (ex. @Nouveau testeur)'))
+            .addBooleanOption((o) => o.setName('priorite_nouveaux').setDescription('Liste d’attente : les nouveaux testeurs passent devant')),
         )
         .addSubcommand((s) => s.setName('list').setDescription('Sessions à venir'))
         .addSubcommand((s) =>
@@ -549,6 +575,7 @@ export const testSessionsModule: BotModule = {
             .addStringOption((o) => o.setName('description').setDescription('Nouvelle description').setMaxLength(1500))
             .addRoleOption((o) => o.setName('role').setDescription('Réserver la session à ce rôle'))
             .addBooleanOption((o) => o.setName('ouvrir_a_tous').setDescription('Retirer la restriction de rôle'))
+            .addBooleanOption((o) => o.setName('priorite_nouveaux').setDescription('Liste d’attente : les nouveaux testeurs passent devant'))
             .addStringOption((o) => o.setName('raison').setDescription('Raison du changement (affichée sur la session et dans les MP)').setMaxLength(300))
             .addBooleanOption((o) => o.setName('notifier').setDescription('Prévenir les participants en MP (par défaut : oui)')),
         ),
@@ -614,6 +641,8 @@ export const testSessionsModule: BotModule = {
           const role = i.options.getRole('role');
           if (role) edit.role_id = role.id;
           else if (i.options.getBoolean('ouvrir_a_tous')) edit.role_id = null;
+          const prio = i.options.getBoolean('priorite_nouveaux');
+          if (prio !== null) edit.priority_new = prio ? 1 : 0;
           await deferEphemeral(i);
           let res: SessionEditResult;
           try {
@@ -654,6 +683,8 @@ export const testSessionsModule: BotModule = {
           channel_id: channel,
           created_by: i.user.id,
           ping: i.options.getBoolean('notifier') ?? false,
+          mention_role_id: i.options.getRole('mention')?.id ?? null,
+          priority_new: i.options.getBoolean('priorite_nouveaux') ?? false,
         });
         return ephemeral(i, s.message_id ? `Session **n°${s.id}** publiée dans <#${s.channel_id}>.` : `Session **n°${s.id}** ajoutée au panneau des sessions <#${s.channel_id}>.`);
       },

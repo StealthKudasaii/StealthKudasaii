@@ -57,6 +57,7 @@ function sessionEmbed(s: TestSession): EmbedBuilder {
   const extra: string[] = [];
   if (s.duration_minutes) extra.push(`⏱️ ${formatDuration(s.duration_minutes * 6e4)}`);
   if (s.role_id) extra.push(`🔒 réservée à <@&${s.role_id}>`);
+  if (s.priority_new) extra.push('⭐ priorité aux nouveaux testeurs');
   extra.push(`👥 ${n.registered} inscrit(s)${n.confirmed ? ` • ✅ ${n.confirmed} confirmé(s)` : ''}`);
   e.addFields({ name: '​', value: extra.join(' • ') });
   if (s.update_note) e.addFields({ name: '📝 Mise à jour', value: truncate(`${s.update_note}${s.updated_at ? ` (${discordTs(s.updated_at, 'R')})` : ''}`, 300) });

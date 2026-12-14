@@ -25,6 +25,7 @@ import { resumeCampaigns } from '../modules/massdm/massdm.service';
 import { welcomeModule, loadInviteCache } from '../modules/welcome';
 import { rewardsModule } from '../modules/rewards';
 import { sessionBoardModule, scheduleBoardRefresh } from '../modules/community/sessionboard';
+import { testersModule } from '../modules/community/testers';
 import { attachRewardTracking } from '../modules/rewards/rewards.service';
 
 const log = childLogger('bot');
@@ -45,6 +46,7 @@ export const MODULES = [
   welcomeModule,
   rewardsModule,
   sessionBoardModule,
+  testersModule,
 ];
 
 let registered = false;

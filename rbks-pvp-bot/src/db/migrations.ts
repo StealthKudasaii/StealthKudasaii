@@ -493,4 +493,20 @@ ALTER TABLE test_sessions ADD COLUMN update_note TEXT;
 ALTER TABLE test_sessions ADD COLUMN updated_at INTEGER;
 `,
   },
+  {
+    id: 8,
+    name: 'new_testers',
+    sql: `
+-- Présence réelle aux sessions de test (temps passé dans le vocal de la session, ou marquée par le staff)
+CREATE TABLE session_attendance (
+  session_id INTEGER NOT NULL REFERENCES test_sessions(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  seconds INTEGER NOT NULL DEFAULT 0,
+  manual INTEGER,
+  PRIMARY KEY (session_id, user_id)
+);
+-- Priorité aux nouveaux testeurs dans la liste d'attente
+ALTER TABLE test_sessions ADD COLUMN priority_new INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];
