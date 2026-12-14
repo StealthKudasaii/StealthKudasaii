@@ -27,6 +27,7 @@ import { welcomeModule, loadInviteCache } from '../modules/welcome';
 import { rewardsModule } from '../modules/rewards';
 import { sessionBoardModule, scheduleBoardRefresh } from '../modules/community/sessionboard';
 import { testersModule } from '../modules/community/testers';
+import { patchnoteModule } from '../modules/publications/editor';
 import { attachRewardTracking } from '../modules/rewards/rewards.service';
 
 const log = childLogger('bot');
@@ -43,6 +44,7 @@ export const MODULES = [
   pollsModule,
   notificationsModule,
   publicationsModule,
+  patchnoteModule,
   massdmModule,
   welcomeModule,
   rewardsModule,

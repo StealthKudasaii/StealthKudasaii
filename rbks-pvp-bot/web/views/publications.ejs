@@ -13,10 +13,20 @@
     <label>Titre</label><input type="text" name="title" maxlength="200" value="<%= e.title || '' %>" required>
     <label>Description</label><textarea name="description" rows="5" maxlength="4000"><%= e.description || '' %></textarea>
     <div class="hint">Emojis : écris <code>:nom:</code> (ex. <code>:fire:</code> ou un emoji du serveur comme <code>:katon:</code>), le bot le remplace en publiant. Liste complète avec <code>/publier emojis</code> sur Discord.</div>
-    <div class="grid grid-3" data-kind="patchnote">
-      <div><label>✨ Nouveautés (une par ligne)</label><textarea name="features" rows="5"><%= e.features || '' %></textarea></div>
-      <div><label>🛠️ Corrections</label><textarea name="fixes" rows="5"><%= e.fixes || '' %></textarea></div>
-      <div><label>⚖️ Équilibrage</label><textarea name="balance" rows="5"><%= e.balance || '' %></textarea></div>
+    <div data-kind="patchnote">
+      <h3>📑 Parties du patch note</h3>
+      <div class="hint">Chaque partie a son nom et devient un bloc séparé sur Discord (ex. « ⚔️ Nouveaux personnages », « 🛠️ Corrections »). Texte libre : <code>- </code> pour une liste, <code>**gras**</code>, <code>:emoji:</code>. Vide le nom et le contenu d’une partie pour la supprimer. Si c’est trop long pour un message, le bot publie la suite juste en dessous.</div>
+      <% const rows = [...parts, ...Array.from({ length: Math.min(3, maxParts - parts.length) }, () => ({}))]; %>
+      <% rows.forEach((x, n) => { %>
+      <div class="card" style="margin:10px 0">
+        <div class="grid grid-3">
+          <div style="grid-column: span 2"><label>Partie <%= n + 1 %> — nom</label><input type="text" name="parts[<%= n %>][title]" maxlength="200" value="<%= x.title || '' %>" placeholder="<%= x.id ? '' : 'Nom de la partie (laisser vide si inutile)' %>"></div>
+          <div><label>Image (URL, facultatif)</label><input type="url" name="parts[<%= n %>][image_url]" value="<%= x.image_url || '' %>" placeholder="https://…"></div>
+        </div>
+        <label>Contenu</label><textarea name="parts[<%= n %>][content]" rows="<%= x.id ? 8 : 3 %>" maxlength="4000"><%= x.content || '' %></textarea>
+      </div>
+      <% }) %>
+      <% if (parts.length + 3 < maxParts) { %><div class="hint">Besoin de plus de parties ? Enregistre : 3 nouvelles lignes vides apparaîtront.</div><% } %>
     </div>
     <label>Image (URL, facultatif)</label><input type="url" name="image_url" value="<%= e.image_url && !e.image_url.includes('discordapp') ? e.image_url : '' %>" placeholder="https://…">
     <div class="hint">Pour joindre directement un fichier image, utilise la commande Discord <code>/publier patchnote creer</code> ou <code>/publier annonce creer</code>.</div>
@@ -30,7 +40,7 @@
   <div class="table-wrap"><table>
     <tr><th>Type</th><th>Titre</th><th>Version</th><th>Date</th><th>Auteur</th><th></th></tr>
     <% for (const p of list) { %>
-    <tr><td><%= C.PUBLICATION_KINDS[p.kind].emoji %> <%= C.PUBLICATION_KINDS[p.kind].label %></td><td><%= p.title %></td><td><%= p.version || '—' %></td><td class="muted"><%= fmt(p.publish_date || p.created_at, false) %></td><td><%= memberName(p.author_id) %></td><td><a class="btn btn-sm" href="/publications?edit=<%= p.id %>">Modifier</a></td></tr>
+    <tr><td><%= C.PUBLICATION_KINDS[p.kind].emoji %> <%= C.PUBLICATION_KINDS[p.kind].label %></td><td><%= p.title %><%= p.message_id ? '' : ' 📄 brouillon' %></td><td><%= p.version || '—' %></td><td class="muted"><%= fmt(p.publish_date || p.created_at, false) %></td><td><%= memberName(p.author_id) %></td><td><a class="btn btn-sm" href="/publications?edit=<%= p.id %>">Modifier</a></td></tr>
     <% } %>
   </table></div>
   <% } %>

@@ -195,3 +195,33 @@ test('récompenses : pages publiques de liaison et gestion des défis', async ()
   const lua = await get('/rewards/RBKSRewards.server.lua', cookie);
   assert.equal(lua.status, 200);
 });
+
+test('patch note en plusieurs parties depuis le panel', async () => {
+  const cookie = login(OWNER);
+  const { publications } = await import('../src/modules/publications');
+  const { parts } = await import('../src/modules/publications/parts');
+  const r = await post(
+    '/publications',
+    {
+      kind: 'patchnote',
+      version: 'V0.9',
+      title: 'Panel parties',
+      description: 'Intro',
+      'parts[0][title]': '⚔️ Personnages',
+      'parts[0][content]': '- Kakashi',
+      'parts[1][title]': '',
+      'parts[1][content]': '',
+      'parts[2][title]': '🛠️ Corrections',
+      'parts[2][content]': '- Bug du kunai',
+      _csrf: CSRF,
+    },
+    cookie,
+  );
+  assert.equal(r.status, 302);
+  const p = publications.list('patchnote').find((x) => x.title === 'Panel parties')!;
+  assert.ok(p, 'brouillon enregistré même si le salon n’est pas configuré');
+  assert.deepEqual(parts.list(p.id).map((x) => x.title), ['⚔️ Personnages', '🛠️ Corrections']);
+  const page = await (await get(`/publications?edit=${p.id}`, cookie)).text();
+  assert.match(page, /Bug du kunai/);
+  assert.match(page, /parts\[4\]\[title\]/, 'lignes vides pour ajouter des parties');
+});

@@ -22,6 +22,8 @@ import { customEmojiString, replaceEmojis, STANDARD_EMOJIS } from '../../core/em
 import { audit } from '../audit/audit';
 import { notificationRoleId } from '../notifications';
 import type { ChannelKey } from '../../config/layout';
+import { packMessages, partEmbeds, parts } from './parts';
+import type { EmbedBuilder, Message } from 'discord.js';
 
 export interface Publication {
   id: number;
@@ -37,6 +39,8 @@ export interface Publication {
   ping: number;
   channel_id: string | null;
   message_id: string | null;
+  /** Messages suivants (JSON) quand la publication est trop longue pour un seul message. */
+  extra_message_ids: string | null;
   author_id: string | null;
   created_at: number;
   updated_at: number;
@@ -68,6 +72,16 @@ export const publications = {
       .run(n.kind, n.version, n.title, n.description, n.features, n.fixes, n.balance, n.image_url, n.publish_date, n.ping, Date.now(), id);
   },
   setMessage: (id: number, ch: string, msg: string, image: string | null) => db().prepare('UPDATE publications SET channel_id = ?, message_id = ?, image_url = COALESCE(?, image_url) WHERE id = ?').run(ch, msg, image, id),
+  setExtraMessages: (id: number, ids: string[]) => db().prepare('UPDATE publications SET extra_message_ids = ? WHERE id = ?').run(ids.length ? JSON.stringify(ids) : null, id),
+  extraMessages(p: Pick<Publication, 'extra_message_ids'>): string[] {
+    try {
+      const v = JSON.parse(p.extra_message_ids ?? '[]');
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  },
+  remove: (id: number) => db().prepare('DELETE FROM publications WHERE id = ?').run(id),
 };
 
 const bullet = (s: string) => replaceEmojis(splitLines(s).map((l) => `• ${l}`).join('\n'));
@@ -86,31 +100,80 @@ export function publicationEmbed(p: Publication) {
   return e;
 }
 
+/** Tous les embeds d'une publication : l'en-tête puis une partie par embed. Le pied de page va sur le dernier. */
+export function publicationEmbeds(p: Publication): EmbedBuilder[] {
+  const head = publicationEmbed(p);
+  const list = parts.list(p.id);
+  if (!list.length) return [head];
+  const rest = partEmbeds(list, head.data.color);
+  const footer = head.data.footer;
+  const ts = head.data.timestamp;
+  head.setFooter(null).setTimestamp(null);
+  const last = rest[rest.length - 1];
+  if (footer) last.setFooter(footer);
+  if (ts) last.setTimestamp(new Date(ts));
+  return [head, ...rest];
+}
+
+/** Messages Discord d'une publication (embeds répartis : 10 et 6 000 caractères max par message). */
+export const publicationMessages = (p: Publication) => packMessages(publicationEmbeds(p));
+
 /** Publie (ou met à jour) une publication dans le salon correspondant à son type. */
 export async function publishPublication(id: number, upload?: { url: string; name: string } | null): Promise<Publication> {
   const p = publications.get(id)!;
   const k = PUBLICATION_KINDS[p.kind];
-  const embed = publicationEmbed(p);
-  if (upload) embed.setImage(`attachment://${upload.name}`);
-  const existing = await fetchMessage(p.channel_id, p.message_id);
-  if (existing) {
-    // Image déjà jointe au message : on la réutilise (les liens CDN de Discord expirent).
-    const attached = existing.attachments.find((a) => a.contentType?.startsWith('image/'));
-    if (!upload && attached && (!p.image_url || p.image_url.includes('discordapp'))) embed.setImage(`attachment://${attached.name}`);
-    await existing.edit({ embeds: [embed], ...(upload ? { files: [{ attachment: upload.url, name: upload.name }] } : {}) });
+  const groups = publicationMessages(p);
+  const first = groups[0][0];
+  if (upload) first.setImage(`attachment://${upload.name}`);
+  const files = upload ? [{ attachment: upload.url, name: upload.name }] : [];
+
+  // Messages déjà publiés : on les modifie dans l'ordre ; s'il en manque un au milieu, on republie la suite.
+  const ids = [p.message_id, ...publications.extraMessages(p)].filter((x): x is string => !!x);
+  const existing: (Message | null)[] = [];
+  for (const mid of ids) existing.push(await fetchMessage(p.channel_id, mid));
+  if (existing[0]) {
+    const msgs: Message[] = [];
+    let broken = false;
+    for (let n = 0; n < groups.length; n++) {
+      const m = !broken ? existing[n] : null;
+      if (n > 0 && !m && existing.slice(n + 1).some(Boolean)) broken = true;
+      if (m && !broken) {
+        if (n === 0) {
+          // Image déjà jointe au message : on la réutilise (les liens CDN de Discord expirent).
+          const attached = m.attachments.find((a) => a.contentType?.startsWith('image/'));
+          if (!upload && attached && (!p.image_url || p.image_url.includes('discordapp'))) first.setImage(`attachment://${attached.name}`);
+          await m.edit({ embeds: groups[0], ...(upload ? { files } : {}) });
+        } else await m.edit({ content: null, embeds: groups[n] });
+        msgs.push(m);
+      } else {
+        const ch = m?.channel ?? existing[0].channel;
+        if (!('send' in ch)) break;
+        msgs.push(await ch.send({ embeds: groups[n], allowedMentions: { parse: [] } }));
+      }
+    }
+    // Messages en trop (publication raccourcie, ou suite republiée) : supprimés, ils appartiennent au bot.
+    const keep = new Set(msgs.map((m) => m.id));
+    for (const m of existing) if (m && !keep.has(m.id)) await m.delete().catch(() => undefined);
+    publications.setExtraMessages(id, msgs.slice(1).map((m) => m.id));
     publications.update(id, {});
     return publications.get(id)!;
   }
+
+  // Premier message supprimé à la main : on retire aussi la suite éventuelle avant de tout republier.
+  for (const m of existing) await m?.delete().catch(() => undefined);
   const target = channelId(k.channel as ChannelKey);
   const ch = await fetchTextChannel(target);
   if (!ch) throw new Error(`Salon ${k.label.toLowerCase()} non configuré (/admin setup installer ou panel → Réglages).`);
   const role = p.ping ? notificationRoleId(k.notif) : null;
-  const msg = await ch.send({ content: role ? `<@&${role}>` : undefined, embeds: [embed], files: upload ? [{ attachment: upload.url, name: upload.name }] : [], allowedMentions: { roles: role ? [role] : [] } });
+  const msg = await ch.send({ content: role ? `<@&${role}>` : undefined, embeds: groups[0], files, allowedMentions: { roles: role ? [role] : [] } });
   // L'image envoyée en pièce jointe est servie par Discord ; on mémorise son URL pour les modifications.
-  const stored = msg.embeds[0]?.image?.url ?? null;
+  const stored = upload ? (msg.embeds[0]?.image?.url ?? null) : null;
   publications.setMessage(id, ch.id, msg.id, stored);
-  if (ch.isTextBased() && 'crosspostable' in msg && msg.crosspostable) await msg.crosspost().catch(() => undefined);
-  await audit({ type: 'publications', action: `${p.kind}_publish`, actorId: p.author_id, target: p.title, message: `${k.label} publiée : « ${p.title} » dans <#${ch.id}>.` });
+  const extra: Message[] = [];
+  for (const g of groups.slice(1)) extra.push(await ch.send({ embeds: g, allowedMentions: { parse: [] } }));
+  publications.setExtraMessages(id, extra.map((m) => m.id));
+  for (const m of [msg, ...extra]) if ('crosspostable' in m && m.crosspostable) await m.crosspost().catch(() => undefined);
+  await audit({ type: 'publications', action: `${p.kind}_publish`, actorId: p.author_id, target: p.title, message: `${k.label} publiée : « ${p.title} » dans <#${ch.id}>${extra.length ? ` (${extra.length + 1} messages)` : ''}.` });
   return publications.get(id)!;
 }
 
@@ -148,8 +211,8 @@ export function announcementModal(customId: string, p?: Publication) {
 }
 
 /** Pièces jointes reçues avec la commande, conservées le temps de remplir la fenêtre (5 minutes). */
-const pendingUploads = new Map<string, { url: string; name: string; at: number; external: boolean }>();
-function stashUpload(userId: string, a: Attachment | null, externalUrl?: string | null): string {
+export const pendingUploads = new Map<string, { url: string; name: string; at: number; external: boolean }>();
+export function stashUpload(userId: string, a: Attachment | null, externalUrl?: string | null): string {
   if (!a && !externalUrl) return '';
   const key = `${userId}-${Date.now().toString(36)}`;
   pendingUploads.set(key, a ? { url: a.url, name: a.name.replace(/[^\w.-]/g, '_'), at: Date.now(), external: false } : { url: externalUrl!, name: '', at: Date.now(), external: true });
@@ -206,45 +269,6 @@ export const publicationsModule: BotModule = {
   name: 'publications',
   components: [{ prefix: 'pub', handle }],
   commands: [
-    {
-      data: new SlashCommandBuilder()
-        .setName('patchnote')
-        .setDescription('Patch notes (salon #patch-note)')
-        .addSubcommand((s) =>
-          s
-            .setName('create')
-            .setDescription('Publier un patch note')
-            .addStringOption((o) => o.setName('version').setDescription('Numéro de version (ex. V0.2.1)').setRequired(true).setMaxLength(20))
-            .addAttachmentOption((o) => o.setName('image').setDescription('Image facultative'))
-            .addStringOption((o) => o.setName('date').setDescription('Date de publication (JJ/MM/AAAA, par défaut aujourd’hui)').setMaxLength(20))
-            .addBooleanOption((o) => o.setName('notifier').setDescription('Mentionner le rôle « Patch notes » (par défaut : oui)')),
-        )
-        .addSubcommand((s) =>
-          s
-            .setName('edit')
-            .setDescription('Modifier un patch note')
-            .addStringOption((o) => o.setName('patchnote').setDescription('Patch note').setRequired(true).setAutocomplete(true))
-            .addAttachmentOption((o) => o.setName('image').setDescription('Nouvelle image')),
-        ),
-      feature: 'publications.manage',
-      category: '📢 Publications',
-      help: [{ usage: '/patchnote create|edit', description: 'Publier et modifier les patch notes', feature: 'publications.manage' }],
-      autocomplete: (i) => pubAutocomplete(i, ['patchnote']),
-      async execute(i) {
-        const upload = stashUpload(i.user.id, i.options.getAttachment('image'));
-        if (i.options.getAttachment('image') && !i.options.getAttachment('image')!.contentType?.startsWith('image/')) return fail(i, 'Le fichier doit être une image.');
-        if (i.options.getSubcommand() === 'edit') {
-          const p = publications.get(Number(i.options.getString('patchnote', true)));
-          if (!p || p.kind !== 'patchnote') return fail(i, 'Patch note introuvable.');
-          return openModal(i, patchnoteModal(cid('pub', 'save', 'patchnote', p.id, '', '', '', upload), p));
-        }
-        const dateRaw = i.options.getString('date');
-        const date = dateRaw ? parseDate(dateRaw) : Date.now();
-        if (!date) return fail(i, 'Date invalide (JJ/MM/AAAA).');
-        const version = encodeURIComponent(i.options.getString('version', true));
-        return openModal(i, patchnoteModal(cid('pub', 'save', 'patchnote', 'new', version, date, (i.options.getBoolean('notifier') ?? true) ? '1' : '0', upload)));
-      },
-    },
     {
       data: new SlashCommandBuilder()
         .setName('announcement')

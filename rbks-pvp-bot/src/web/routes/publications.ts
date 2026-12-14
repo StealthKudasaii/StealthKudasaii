@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { PUBLICATION_KINDS, type PublicationKind } from '../../config/constants';
 import { publications, publishPublication } from '../../modules/publications';
+import { MAX_PARTS, PART_CONTENT_MAX, parts } from '../../modules/publications/parts';
+import { convertLegacy } from '../../modules/publications/editor';
 import { audit } from '../../modules/audit/audit';
 import { isHttpUrl } from '../../core/text';
 import { requireFeature } from '../middleware';
@@ -11,8 +13,12 @@ export function publicationsRouter(): Router {
   r.use('/publications', requireFeature('publications.manage'));
 
   r.get('/publications', (req, res) => {
-    const edit = req.query.edit ? publications.get(Number(req.query.edit)) : undefined;
-    res.render('publications', { title: 'Annonces et patch notes', list: publications.list(undefined, 50), edit });
+    let edit = req.query.edit ? publications.get(Number(req.query.edit)) : undefined;
+    if (edit?.kind === 'patchnote') {
+      convertLegacy(edit);
+      edit = publications.get(edit.id);
+    }
+    res.render('publications', { title: 'Annonces et patch notes', list: publications.list(undefined, 50), edit, parts: edit ? parts.list(edit.id) : [], maxParts: MAX_PARTS });
   });
 
   r.post('/publications', (req, res) =>
@@ -36,6 +42,17 @@ export function publicationsRouter(): Router {
         ping: field.bool(req.body, 'ping'),
       };
       if (kind === 'patchnote' && !data.version) throw new FormError('Le numéro de version est obligatoire pour un patch note.');
+      // Parties nommées (patch notes) : une ligne vide = partie supprimée.
+      const rawParts = req.body.parts && typeof req.body.parts === 'object' ? Object.values(req.body.parts as Record<string, Record<string, unknown>>) : [];
+      const partList = rawParts
+        .map((x) => ({ title: field.str(x, 'title', 200), content: field.str(x, 'content', PART_CONTENT_MAX), image_url: field.optStr(x, 'image_url', 500) }))
+        .filter((x) => x.title || x.content)
+        .slice(0, MAX_PARTS);
+      for (const x of partList) {
+        if (!x.title) throw new FormError('Chaque partie doit avoir un nom.');
+        if (x.image_url && !isHttpUrl(x.image_url)) throw new FormError(`URL d’image invalide dans la partie « ${x.title} ».`);
+      }
+      if (kind === 'patchnote') Object.assign(data, { features: '', fixes: '', balance: '' });
       let pid = id;
       if (id) {
         const existing = publications.get(id);
@@ -43,6 +60,7 @@ export function publicationsRouter(): Router {
         if (existing.kind !== kind && existing.message_id) throw new FormError('Impossible de changer le type d’une publication déjà envoyée.');
         publications.update(id, data);
       } else pid = publications.create(data, req.member!.id);
+      if (kind === 'patchnote') parts.replaceAll(pid!, partList);
       const p = await publishPublication(pid!);
       if (id) await audit({ type: 'publications', action: `${kind}_edit`, actorId: req.member!.id, target: title, message: `${PUBLICATION_KINDS[kind].label} « ${title} » modifiée depuis le panel.` });
       return `${PUBLICATION_KINDS[kind].label} ${id ? 'mise à jour' : 'publiée'} sur Discord (salon ${p.channel_id}).`;

@@ -531,4 +531,22 @@ INSERT OR IGNORE INTO session_keys (session_id, user_id, access_key, created_at)
   WHERE r.access_key IS NOT NULL ORDER BY r.created_at;
 `,
   },
+  {
+    id: 10,
+    name: 'publication_parts',
+    sql: `
+-- Patch notes en plusieurs parties nommées (un embed par partie, plusieurs messages si besoin)
+CREATE TABLE publication_parts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  publication_id INTEGER NOT NULL REFERENCES publications(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  image_url TEXT
+);
+CREATE INDEX idx_publication_parts ON publication_parts(publication_id, position);
+-- Messages supplémentaires quand une publication ne tient pas dans un seul message (JSON)
+ALTER TABLE publications ADD COLUMN extra_message_ids TEXT;
+`,
+  },
 ];
