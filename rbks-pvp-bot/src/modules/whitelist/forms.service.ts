@@ -24,6 +24,7 @@ import { audit } from '../audit/audit';
 import { progress } from '../../core/progress';
 import { applications, answersOf, choicesOf, drafts, forms, questions, type Application, type Form, type Question } from './forms.repo';
 import { FORM_STATE_LABEL, LIMITS, answerText, formState, pages, snapshotAnswers, validateAnswers } from './forms.logic';
+import { confirmedTesterRoleId, newTesterRoleId } from '../community/testerRoles';
 
 const log = childLogger('whitelist');
 
@@ -311,8 +312,11 @@ export async function decide(appId: number, actorId: string, status: Exclude<App
     const member = await guild.members.fetch(a.user_id).catch(() => null);
     if (!member && status === 'accepted') warnings.push('Le candidat n’est plus sur le serveur : rôle non attribué.');
 
-    if (status === 'accepted' && member && f?.accepted_role_id) {
-      const role = guild.roles.cache.get(f.accepted_role_id);
+    // Parcours des testeurs : un formulaire qui donne le rôle Testeur donne d'abord « Nouveau testeur » (s'il existe).
+    const newTester = f?.accepted_role_id ? newTesterRoleId() : null;
+    const roleToGive = f?.accepted_role_id ? (newTester && f.accepted_role_id === confirmedTesterRoleId() ? newTester : f.accepted_role_id) : null;
+    if (status === 'accepted' && member && roleToGive) {
+      const role = guild.roles.cache.get(roleToGive);
       const me = guild.members.me!;
       if (!role) warnings.push('Le rôle configuré n’existe plus.');
       else if (role.position >= me.roles.highest.position) warnings.push(`Le rôle ${role.name} est au-dessus du bot : attribue-le manuellement.`);
@@ -324,7 +328,7 @@ export async function decide(appId: number, actorId: string, status: Exclude<App
       const dm = brandEmbed({
         title: accepted ? '🎉 Candidature acceptée !' : 'Candidature refusée',
         description: accepted
-          ? `Félicitations, ta candidature **${f.title}** a été acceptée.${f.accepted_role_id ? `\nTu as reçu le rôle <@&${f.accepted_role_id}> sur le serveur ${getSetting('brand.name')}.` : ''}`
+          ? `Félicitations, ta candidature **${f.title}** a été acceptée.${roleToGive ? `\nTu as reçu le rôle <@&${roleToGive}> sur le serveur ${getSetting('brand.name')}.` : ''}`
           : `Ta candidature **${f.title}** n’a pas été retenue cette fois-ci.${reason ? `\n\n**Motif :** ${reason}` : ''}${f.reapply_days ? `\n\nTu pourras retenter ta chance dans ${f.reapply_days} jour(s).` : ''}`,
         color: accepted ? COLORS.success : COLORS.danger,
       });

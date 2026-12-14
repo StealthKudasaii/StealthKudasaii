@@ -1,82 +1,78 @@
-import { ChannelType, SlashCommandBuilder, type AutocompleteInteraction, type Role } from 'discord.js';
+import { SlashCommandBuilder, type AutocompleteInteraction, type Role } from 'discord.js';
 import { COLORS } from '../../config/constants';
 import { db } from '../../db';
 import type { BotModule } from '../../bot/types';
 import { deferEphemeral, ephemeral, fail } from '../../bot/reply';
 import { brandEmbed } from '../../bot/ui/embeds';
 import { tryGetGuild } from '../../bot/client';
-import { channelId, roleId } from '../../core/resources';
-import { getSetting, setSetting } from '../../core/settings';
+import { setSetting } from '../../core/settings';
 import { discordTs, formatDate } from '../../core/time';
 import { truncate } from '../../core/text';
 import { childLogger } from '../../core/logger';
 import { audit } from '../audit/audit';
 import { onSessionEnded, sessions, type TestSession } from './testsessions';
+import { testerRoles } from './testerRoles';
+
+export { testerRoles };
 
 /**
- * Parcours des testeurs : candidature acceptée → 🆕 Nouveau testeur → présent à une session de test → ✅ Testeur confirmé.
- * La présence est mesurée par le temps passé dans le vocal de la session pendant qu'elle a lieu
- * (ou marquée à la main par le staff). S'inscrire ne suffit pas.
+ * Parcours des testeurs : candidature acceptée → 🆕 Nouveau testeur → session de test terminée → ✅ Testeur confirmé.
+ * À la fin d'une session, tous les inscrits (hors liste d'attente) sont confirmés, sauf ceux que le staff
+ * a marqués absents avec /testeurs presence. Le staff peut aussi marquer présent quelqu'un de non inscrit.
  */
 
 const log = childLogger('testers');
 
-export const testerRoles = () => ({ newRole: getSetting('testers.newRoleId') || null, confirmedRole: getSetting('testers.confirmedRoleId') || null });
-const minSeconds = () => getSetting('testers.minAttendanceMinutes') * 60;
-
 // ───────────── Présence ─────────────
 
+/** Présent = inscrit (pas en liste d'attente) et pas marqué absent, ou marqué présent à la main. */
+const PRESENT_SQL = `(
+  a.manual = 1 OR (
+    (a.manual IS NULL OR a.manual <> 0)
+    AND EXISTS (SELECT 1 FROM test_session_participants p WHERE p.session_id = a.session_id AND p.user_id = a.user_id AND p.status = 'registered')
+  )
+)`;
+
 export const attendance = {
-  add(sessionId: number, userIds: string[], seconds: number): void {
-    const stmt = db().prepare(
-      'INSERT INTO session_attendance (session_id, user_id, seconds) VALUES (?, ?, ?) ON CONFLICT(session_id, user_id) DO UPDATE SET seconds = seconds + excluded.seconds',
-    );
-    db().transaction(() => userIds.forEach((u) => stmt.run(sessionId, u, seconds)))();
-  },
-  /** Marquage manuel : true = présent, false = absent (prioritaire sur le temps mesuré), null = automatique. */
+  /** Marquage manuel : true = présent, false = absent, null = automatique (inscrit = présent). */
   setManual(sessionId: number, userId: string, present: boolean | null): void {
     db()
       .prepare('INSERT INTO session_attendance (session_id, user_id, seconds, manual) VALUES (?, ?, 0, ?) ON CONFLICT(session_id, user_id) DO UPDATE SET manual = excluded.manual')
       .run(sessionId, userId, present === null ? null : present ? 1 : 0);
   },
-  get(sessionId: number, userId: string): { seconds: number; manual: number | null } | undefined {
-    return db().prepare('SELECT seconds, manual FROM session_attendance WHERE session_id = ? AND user_id = ?').get(sessionId, userId) as { seconds: number; manual: number | null } | undefined;
+  get(sessionId: number, userId: string): { manual: number | null } | undefined {
+    return db().prepare('SELECT manual FROM session_attendance WHERE session_id = ? AND user_id = ?').get(sessionId, userId) as { manual: number | null } | undefined;
   },
-  /** Présents « valables » d'une session : marqués présents, ou assez de temps dans le vocal (sauf marqués absents). */
+  /** Présents d'une session. */
   attendees(sessionId: number): string[] {
     return (
       db()
-        .prepare('SELECT user_id FROM session_attendance WHERE session_id = ? AND (manual = 1 OR (manual IS NULL AND seconds >= ?))')
-        .all(sessionId, minSeconds()) as { user_id: string }[]
+        .prepare(
+          `SELECT a.user_id FROM (
+             SELECT x.session_id, x.user_id, sa.manual FROM (
+               SELECT session_id, user_id FROM test_session_participants WHERE session_id = ?
+               UNION SELECT session_id, user_id FROM session_attendance WHERE session_id = ?
+             ) x LEFT JOIN session_attendance sa ON sa.session_id = x.session_id AND sa.user_id = x.user_id
+           ) a WHERE ${PRESENT_SQL}`,
+        )
+        .all(sessionId, sessionId) as { user_id: string }[]
     ).map((r) => r.user_id);
   },
-  /** Sessions terminées auxquelles le membre a réellement participé. */
-  attendedSessions(userId: string): { session_id: number; seconds: number; manual: number | null }[] {
+  /** Sessions terminées auxquelles le membre a participé. */
+  attendedSessions(userId: string): { session_id: number; manual: number | null }[] {
     return db()
       .prepare(
-        `SELECT a.session_id, a.seconds, a.manual FROM session_attendance a JOIN test_sessions s ON s.id = a.session_id
-         WHERE a.user_id = ? AND s.status = 'ended' AND (a.manual = 1 OR (a.manual IS NULL AND a.seconds >= ?)) ORDER BY s.starts_at DESC`,
+        `SELECT a.session_id, a.manual FROM (
+           SELECT x.session_id, x.user_id, sa.manual FROM (
+             SELECT session_id, user_id FROM test_session_participants WHERE user_id = ?
+             UNION SELECT session_id, user_id FROM session_attendance WHERE user_id = ?
+           ) x LEFT JOIN session_attendance sa ON sa.session_id = x.session_id AND sa.user_id = x.user_id
+         ) a JOIN test_sessions s ON s.id = a.session_id
+         WHERE s.status = 'ended' AND ${PRESENT_SQL} ORDER BY s.starts_at DESC`,
       )
-      .all(userId, minSeconds()) as { session_id: number; seconds: number; manual: number | null }[];
+      .all(userId, userId) as { session_id: number; manual: number | null }[];
   },
 };
-
-let lastTick = 0;
-
-/** Tâche planifiée (toutes les 30 s) : compte le temps passé dans le vocal de session pendant les sessions en cours. */
-export function tickAttendance(now = Date.now()): void {
-  const elapsed = lastTick ? Math.min(90, Math.max(0, Math.round((now - lastTick) / 1000))) : 30;
-  lastTick = now;
-  const live = sessions.upcoming().filter((s) => s.status === 'live');
-  if (!live.length || !elapsed) return;
-  const guild = tryGetGuild();
-  const voice = channelId('test_voice');
-  const ch = voice ? guild?.channels.cache.get(voice) : undefined;
-  if (!ch || (ch.type !== ChannelType.GuildVoice && ch.type !== ChannelType.GuildStageVoice)) return;
-  const present = [...ch.members.values()].filter((m) => !m.user.bot).map((m) => m.id);
-  if (!present.length) return;
-  for (const s of live) attendance.add(s.id, present, elapsed);
-}
 
 // ───────────── Confirmation ─────────────
 
@@ -150,11 +146,9 @@ export const testersModule: BotModule = {
         .addSubcommand((s) =>
           s
             .setName('roles')
-            .setDescription('Choisir les rôles « Nouveau testeur » et « Testeur confirmé »')
-            .addRoleOption((o) => o.setName('nouveau').setDescription('Rôle donné à l’acceptation de la candidature').setRequired(true))
-            .addRoleOption((o) => o.setName('confirme').setDescription('Rôle donné après la première session de test').setRequired(true))
-            .addIntegerOption((o) => o.setName('presence_min').setDescription('Minutes dans le vocal de session pour compter comme présent (par défaut 10)').setMinValue(1).setMaxValue(240))
-            .addBooleanOption((o) => o.setName('formulaires').setDescription('Les candidatures acceptées donnent « Nouveau testeur » (par défaut : oui)')),
+            .setDescription('Voir (ou changer) les rôles « Nouveau testeur » et « Testeur confirmé »')
+            .addRoleOption((o) => o.setName('nouveau').setDescription('Rôle Nouveau testeur (par défaut : détecté par son nom)'))
+            .addRoleOption((o) => o.setName('confirme').setDescription('Rôle Testeur confirmé (par défaut : le rôle 🧪 Testeur)')),
         )
         .addSubcommand((s) =>
           s
@@ -169,7 +163,7 @@ export const testersModule: BotModule = {
       feature: 'testsessions.manage',
       category: '💬 Communauté',
       help: [
-        { usage: '/testeurs roles <nouveau> <confirme>', description: 'Nouveau testeur → Testeur confirmé après une session', feature: 'testsessions.manage' },
+        { usage: '/testeurs roles [nouveau] [confirme]', description: 'Nouveau testeur → Testeur confirmé après une session', feature: 'testsessions.manage' },
         { usage: '/testeurs presence|statut|nouveaux', description: 'Présences, parcours d’un membre, nouveaux testeurs à intégrer', feature: 'testsessions.manage' },
       ],
       autocomplete: sessionAutocomplete,
@@ -178,41 +172,38 @@ export const testersModule: BotModule = {
         const me = i.guild.members.me!;
 
         if (sub === 'roles') {
-          const nouveau = i.options.getRole('nouveau', true);
-          const confirme = i.options.getRole('confirme', true);
-          if (nouveau.id === confirme.id) return fail(i, 'Choisis deux rôles différents.');
+          const nouveau = i.options.getRole('nouveau');
+          const confirme = i.options.getRole('confirme');
+          if (nouveau && confirme && nouveau.id === confirme.id) return fail(i, 'Choisis deux rôles différents.');
           for (const r of [nouveau, confirme]) {
-            const err = checkRole(r as Role, me, i.guild.id);
+            const err = r ? checkRole(r as Role, me, i.guild.id) : null;
             if (err) return fail(i, err);
           }
           await deferEphemeral(i);
-          setSetting('testers.newRoleId', nouveau.id);
-          setSetting('testers.confirmedRoleId', confirme.id);
-          const min = i.options.getInteger('presence_min');
-          if (min) setSetting('testers.minAttendanceMinutes', min);
-          let forms = 0;
-          if (i.options.getBoolean('formulaires') ?? true) {
-            // Les formulaires qui donnaient le rôle testeur donnent maintenant « Nouveau testeur ».
-            const old = [roleId('tester'), confirme.id].filter((x): x is string => !!x);
-            forms = old.length
-              ? db().prepare(`UPDATE forms SET accepted_role_id = ? WHERE accepted_role_id IN (${old.map(() => '?').join(',')})`).run(nouveau.id, ...old).changes
-              : 0;
-          }
-          // Rattrapage : les nouveaux testeurs déjà présents à une session terminée sont confirmés tout de suite.
+          if (nouveau) setSetting('testers.newRoleId', nouveau.id);
+          if (confirme) setSetting('testers.confirmedRoleId', confirme.id);
+          const { newRole, confirmedRole } = testerRoles();
+          // Rattrapage : les nouveaux testeurs déjà venus à une session terminée sont confirmés tout de suite.
           let retro = 0;
-          for (const m of nouveau.members.values()) {
-            if (attendance.attendedSessions(m.id).length && (await confirmTester(m.id, null, i.user.id)) === 'confirmed') retro++;
+          const newRoleObj = newRole ? i.guild.roles.cache.get(newRole) : undefined;
+          if (newRoleObj && confirmedRole) {
+            for (const m of newRoleObj.members.values()) {
+              if (attendance.attendedSessions(m.id).length && (await confirmTester(m.id, null, i.user.id)) === 'confirmed') retro++;
+            }
           }
-          await audit({ type: 'admin', action: 'testers_roles', actorId: i.user.id, message: `Parcours testeurs : nouveau = <@&${nouveau.id}>, confirmé = <@&${confirme.id}>, présence min. ${getSetting('testers.minAttendanceMinutes')} min.` });
+          if (nouveau || confirme) await audit({ type: 'admin', action: 'testers_roles', actorId: i.user.id, message: `Parcours testeurs : nouveau = ${newRole ? `<@&${newRole}>` : '—'}, confirmé = ${confirmedRole ? `<@&${confirmedRole}>` : '—'}.` });
           return ephemeral(
             i,
             brandEmbed({
-              title: '🧪 Parcours des testeurs configuré',
+              title: '🧪 Parcours des testeurs',
               description:
-                `🆕 Candidature acceptée → <@&${nouveau.id}>\n✅ Présent à une session de test → <@&${confirme.id}> (et retrait de <@&${nouveau.id}>)\n\n` +
-                `**Présence** : au moins **${getSetting('testers.minAttendanceMinutes')} min** dans ${channelId('test_voice') ? `<#${channelId('test_voice')}>` : 'le vocal de session (à choisir avec `/salon`)'} pendant la session, ou marquée avec \`/testeurs presence\`.\n` +
-                `📋 ${forms} formulaire(s) de candidature mis à jour.${retro ? `\n🎉 ${retro} testeur(s) déjà venus à une session confirmé(s).` : ''}\n\n` +
-                'Astuce : `/testsession create priorite_nouveaux:True mention:@Nouveau testeur` pour cibler les nouveaux.',
+                `🆕 Nouveau testeur : ${newRole ? `<@&${newRole}>` : '⚠️ introuvable — crée un rôle dont le nom contient « nouveau » et « testeur » (ex. « 🆕 Testeur nouveau »), sous le rôle du bot.'}\n` +
+                `✅ Testeur confirmé : ${confirmedRole ? `<@&${confirmedRole}>` : '⚠️ introuvable — le rôle 🧪 Testeur n’existe pas ; choisis-en un avec `confirme`.'}\n\n` +
+                `• Candidature acceptée (formulaire qui donne ${confirmedRole ? `<@&${confirmedRole}>` : 'le rôle Testeur'}) → reçoit ${newRole ? `<@&${newRole}>` : 'le rôle Nouveau testeur'}.\n` +
+                '• Fin d’une session de test → tous les **inscrits** (pas la liste d’attente) deviennent Testeur confirmé.\n' +
+                '• Inscrit mais pas venu ? `/testeurs presence present:False` avant la fin de la session.' +
+                (retro ? `\n\n🎉 ${retro} testeur(s) déjà venus à une session confirmé(s).` : '') +
+                '\n\nAstuce : `/testsession create priorite_nouveaux:True mention:@Nouveau testeur` pour cibler les nouveaux.',
             }),
           );
         }
@@ -228,8 +219,9 @@ export const testersModule: BotModule = {
           if (present && s.status === 'ended') {
             const out = await confirmTester(user.id, s, i.user.id);
             extra =
-              out === 'confirmed' ? `\n🎉 <@${user.id}> est maintenant Testeur confirmé.` : out === 'already' ? '\nDéjà testeur confirmé.' : out === 'not_configured' ? '\n⚠️ Configure d’abord les rôles avec `/testeurs roles`.' : '\n⚠️ Rôle non attribué (membre parti ou rôle au-dessus du bot).';
+              out === 'confirmed' ? `\n🎉 <@${user.id}> est maintenant Testeur confirmé.` : out === 'already' ? '\nDéjà testeur confirmé.' : out === 'not_configured' ? '\n⚠️ Rôle Testeur confirmé introuvable : vérifie `/testeurs roles`.' : '\n⚠️ Rôle non attribué (membre parti ou rôle au-dessus du bot).';
           } else if (present) extra = '\nIl sera confirmé automatiquement à la fin de la session.';
+          else if (s.status !== 'ended') extra = '\nIl ne sera pas confirmé à la fin de la session.';
           await audit({ type: 'community', action: 'session_attendance', actorId: i.user.id, target: `Session n°${s.id}`, message: `<@${user.id}> marqué ${present ? 'présent' : 'absent'} à « ${s.name} ».` });
           return ephemeral(i, `<@${user.id}> marqué **${present ? 'présent' : 'absent'}** à « ${s.name} ».${extra}`);
         }
@@ -256,7 +248,7 @@ export const testersModule: BotModule = {
               value: truncate(
                 attended.map((a) => {
                   const s = sessions.get(a.session_id)!;
-                  return `🎮 ${s.name} — ${discordTs(s.starts_at, 'D')} • ${a.manual === 1 ? 'marqué présent' : `${Math.round(a.seconds / 60)} min en vocal`}`;
+                  return `🎮 ${s.name} — ${discordTs(s.starts_at, 'D')} • ${a.manual === 1 ? 'marqué présent' : 'inscrit'}`;
                 }).join('\n') || 'Aucune pour le moment.',
                 1024,
               ),
@@ -267,7 +259,7 @@ export const testersModule: BotModule = {
         }
 
         // nouveaux
-        if (!newRole) return fail(i, 'Configure d’abord les rôles avec `/testeurs roles`.');
+        if (!newRole) return fail(i, 'Rôle « Nouveau testeur » introuvable : crée un rôle dont le nom contient « nouveau » et « testeur », ou choisis-le avec `/testeurs roles`.');
         const role = i.guild.roles.cache.get(newRole);
         if (!role) return fail(i, 'Le rôle « Nouveau testeur » configuré n’existe plus.');
         const list = [...role.members.values()].filter((m) => !m.user.bot);

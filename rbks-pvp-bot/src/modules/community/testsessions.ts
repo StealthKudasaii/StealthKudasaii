@@ -17,6 +17,7 @@ import { childLogger } from '../../core/logger';
 import { audit } from '../audit/audit';
 import { progress } from '../../core/progress';
 import { notificationRoleId } from '../notifications';
+import { newTesterRoleId } from './testerRoles';
 
 const log = childLogger('testsessions');
 
@@ -47,9 +48,9 @@ interface Participant {
   reminded_at: number | null;
 }
 
-/** Nouveau testeur = a le rôle « Nouveau testeur » configuré avec /testeurs roles. */
+/** Nouveau testeur = a le rôle « Nouveau testeur » (configuré ou détecté par son nom). */
 export function isNewTester(userId: string): boolean {
-  const role = getSetting('testers.newRoleId');
+  const role = newTesterRoleId();
   return !!role && !!tryGetGuild()?.members.cache.get(userId)?.roles.cache.has(role);
 }
 

@@ -5,7 +5,6 @@ import { getSetting, setSetting } from './settings';
 import { isBotReady } from '../bot/client';
 import { tickPolls } from '../modules/community/polls';
 import { tickSessions } from '../modules/community/testsessions';
-import { tickAttendance } from '../modules/community/testers';
 import { refreshFormStates } from '../modules/whitelist/forms.service';
 
 const log = childLogger('scheduler');
@@ -23,7 +22,6 @@ export function startScheduler(): void {
     try {
       if (isBotReady()) {
         await tickPolls();
-        tickAttendance();
         await tickSessions();
         refreshFormStates();
       }
