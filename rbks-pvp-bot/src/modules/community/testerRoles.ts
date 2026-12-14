@@ -5,8 +5,8 @@ import { normalizeName } from '../../core/text';
 
 /**
  * Rôles du parcours des testeurs, sans configuration obligatoire :
- *  - Testeur confirmé : rôle choisi avec /testeurs roles, sinon le rôle 🧪 Testeur du serveur ;
- *  - Nouveau testeur : rôle choisi avec /testeurs roles, sinon détecté par son nom
+ *  - Testeur confirmé : rôle choisi avec /session testeurs roles, sinon le rôle 🧪 Testeur du serveur ;
+ *  - Nouveau testeur : rôle choisi avec /session testeurs roles, sinon détecté par son nom
  *    (contient « testeur » et « nouveau »/« new »), par ex. « 🆕 Testeur nouveau ».
  */
 export function confirmedTesterRoleId(): string | null {

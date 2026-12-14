@@ -154,7 +154,7 @@ export function sessionsChanged(): void {
   }
 }
 
-/** Salon du panneau : choisi avec /testsession panneau ou /salon, sinon un seul salon textuel dont le nom contient « session ». */
+/** Salon du panneau : choisi avec /session panneau ou /admin salon, sinon un seul salon textuel dont le nom contient « session ». */
 export function sessionBoardChannelId(): string | null {
   const configured = getSetting('channels.overrides')['sessions'];
   if (configured) return configured;
@@ -179,7 +179,7 @@ export async function refreshSession(id: number): Promise<void> {
 export async function createSession(input: { name: string; description: string; starts_at: number; duration_minutes: number | null; slots: number; role_id: string | null; channel_id: string | null; created_by: string; ping: boolean; priority_new?: boolean; mention_role_id?: string | null }): Promise<TestSession> {
   const board = input.channel_id ? null : sessionBoardChannelId();
   const target = input.channel_id ?? board ?? channelId('testers');
-  if (!target) throw new Error('Aucun salon pour les sessions : configure le panneau avec /testsession panneau.');
+  if (!target) throw new Error('Aucun salon pour les sessions : configure le panneau avec /session panneau.');
   const id = sessions.create({ ...input, channel_id: target });
   const s = sessions.get(id)!;
   const pingRoles = [...new Set([input.ping ? notificationRoleId('sessions') : null, input.mention_role_id ?? null].filter((x): x is string => !!x))];
@@ -216,7 +216,7 @@ export async function cancelSession(id: number, actorId: string): Promise<void> 
   await audit({ type: 'community', action: 'session_cancel', actorId, target: `Session n°${id}`, message: `Session de test « ${s.name} » annulée.` });
 }
 
-// ───────────── Modification d'une session (/testsession edit) ─────────────
+// ───────────── Modification d'une session (/session modifier) ─────────────
 
 export interface SessionEdit {
   name?: string;
@@ -390,7 +390,7 @@ export async function tickSessions(): Promise<void> {
   }
 }
 
-// ───────────── /rappel : confirmation de présence en MP ─────────────
+// ───────────── /session rappel : confirmation de présence en MP ─────────────
 
 export const REMINDER_DELAY_MS = 1000;
 
@@ -499,7 +499,7 @@ const rappelCommand: SlashCommand = {
       includeConfirmed: i.options.getBoolean('tous') ?? false,
       onProgress: (done, total) => i.editReply({ embeds: [brandEmbed({ description: `📨 Envoi des rappels… ${done}/${total}`, timestamp: false })] }),
     });
-    await audit({ type: 'community', action: 'session_reminder', actorId: i.user.id, target: `Session n°${s.id}`, message: `/rappel « ${s.name} » : ${report.sent} MP envoyé(s), ${report.failed.length} échec(s).` });
+    await audit({ type: 'community', action: 'session_reminder', actorId: i.user.id, target: `Session n°${s.id}`, message: `/session rappel « ${s.name} » : ${report.sent} MP envoyé(s), ${report.failed.length} échec(s).` });
     const e = brandEmbed({
       title: `📨 Rappels envoyés — ${s.name}`,
       description:
@@ -583,7 +583,7 @@ export const testSessionsModule: BotModule = {
       feature: 'testsessions.manage',
       category: '💬 Communauté',
       help: [
-        { usage: '/testsession create|list|cancel|panneau', description: 'Organiser des sessions de test (panneau permanent avec /testsession panneau)', feature: 'testsessions.manage' },
+        { usage: '/testsession create|list|cancel|panneau', description: 'Organiser des sessions de test (panneau permanent avec /session panneau)', feature: 'testsessions.manage' },
         { usage: '/testsession edit <session> [places] [date] [duree] [raison]…', description: 'Modifier une session et prévenir les participants', feature: 'testsessions.manage' },
       ],
       async autocomplete(i) {
@@ -613,7 +613,7 @@ export const testSessionsModule: BotModule = {
         if (sub === 'panneau') {
           const ch = i.options.getChannel('salon');
           if (ch) setSetting('channels.overrides', { ...getSetting('channels.overrides'), sessions: ch.id });
-          if (!sessionBoardChannelId()) return fail(i, 'Choisis le salon du panneau : `/testsession panneau salon:#ton-salon`.');
+          if (!sessionBoardChannelId()) return fail(i, 'Choisis le salon du panneau : `/session panneau salon:#ton-salon`.');
           await deferEphemeral(i);
           const loc = await boardPublisher?.();
           if (!loc) return fail(i, 'Publication impossible (le bot peut-il écrire dans ce salon ?).');

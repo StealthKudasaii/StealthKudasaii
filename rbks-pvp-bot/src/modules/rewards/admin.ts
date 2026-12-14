@@ -19,7 +19,7 @@ import { audit } from '../audit/audit';
 import { BINARY_METRICS, METRICS, challenges, isMetric, links, parseChallenge, type Challenge, type Metric } from './rewards.repo';
 
 /**
- * /rewardsconfig : gérer les défis et récompenses de /rewards depuis Discord.
+ * /admin recompenses config : gérer les défis et récompenses de /rbks recompenses depuis Discord.
  * Panneau privé : liste → choisir un défi → modifier / activer / déplacer / supprimer, ou en ajouter un.
  */
 
@@ -35,9 +35,9 @@ export function listPayload(notice?: string) {
   const list = challenges.list();
   const active = list.filter((c) => c.enabled).length;
   const e = brandEmbed({
-    title: '🎁 Gestion des récompenses /rewards',
+    title: '🎁 Gestion des récompenses',
     description: truncate(
-      `${notice ? `${notice}\n\n` : ''}${list.length ? `**${active}** défi(s) actif(s) sur ${list.length}. ⏸️ = désactivé (invisible dans /rewards).\n\n${list.map(line).join('\n')}` : 'Aucun défi pour le moment : ajoute-en un avec le menu ci-dessous.'}`,
+      `${notice ? `${notice}\n\n` : ''}${list.length ? `**${active}** défi(s) actif(s) sur ${list.length}. ⏸️ = désactivé (invisible dans /rbks recompenses).\n\n${list.map(line).join('\n')}` : 'Aucun défi pour le moment : ajoute-en un avec le menu ci-dessous.'}`,
       4096,
     ),
     timestamp: false,
@@ -124,7 +124,7 @@ export function challengeModal(metric: Metric, c?: Challenge) {
     .setCustomId(cid(P, 'save', metric, c ? c.id : 'new'))
     .setTitle(truncate(`${c ? 'Modifier' : 'Nouveau défi'} — ${m.label}`, 45))
     .addLabelComponents(
-      new LabelBuilder().setLabel('Nom du défi').setDescription('Affiché dans /rewards').setTextInputComponent(input('title', { required: true, max: 100, value: c?.title, placeholder: exampleTitle(metric) })),
+      new LabelBuilder().setLabel('Nom du défi').setDescription('Affiché dans /rbks recompenses').setTextInputComponent(input('title', { required: true, max: 100, value: c?.title, placeholder: exampleTitle(metric) })),
     );
   if (!BINARY_METRICS.includes(metric)) {
     modal.addLabelComponents(
@@ -213,8 +213,8 @@ export async function handleRewardsConfig(i: ComponentInteraction, action: strin
         if (editing.reward_id !== parsed.value.reward_id) links.markDirty(); // la liste livrée au jeu change
         id = editing.id;
       } else id = challenges.create(parsed.value);
-      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Défi /rewards « ${parsed.value.title} » ${editing ? 'modifié' : 'créé'} (récompense : ${parsed.value.reward_label}).` });
-      return show(i, detailPayload(challenges.get(id)!, editing ? '✅ Défi modifié.' : '✅ Défi ajouté. Les membres qui l’ont déjà atteint le débloqueront à leur prochaine activité ou en ouvrant /rewards.'));
+      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Défi « ${parsed.value.title} » ${editing ? 'modifié' : 'créé'} (récompense : ${parsed.value.reward_label}).` });
+      return show(i, detailPayload(challenges.get(id)!, editing ? '✅ Défi modifié.' : '✅ Défi ajouté. Les membres qui l’ont déjà atteint le débloqueront à leur prochaine activité ou en ouvrant /rbks recompenses.'));
     }
   }
 
@@ -227,8 +227,8 @@ export async function handleRewardsConfig(i: ComponentInteraction, action: strin
     case 'toggle':
       challenges.setEnabled(c!.id, !c!.enabled);
       links.markDirty();
-      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Défi /rewards « ${c!.title} » ${c!.enabled ? 'désactivé' : 'activé'}.` });
-      return show(i, detailPayload(challenges.get(c!.id)!, c!.enabled ? '⏸️ Défi désactivé : il n’apparaît plus dans /rewards et sa récompense n’est plus livrée aux joueurs qui ne l’ont pas encore reçue en jeu.' : '▶️ Défi activé.'));
+      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Défi « ${c!.title} » ${c!.enabled ? 'désactivé' : 'activé'}.` });
+      return show(i, detailPayload(challenges.get(c!.id)!, c!.enabled ? '⏸️ Défi désactivé : il n’apparaît plus dans /rbks recompenses et sa récompense n’est plus livrée aux joueurs qui ne l’ont pas encore reçue en jeu.' : '▶️ Défi activé.'));
     case 'up':
     case 'down':
       challenges.move(c!.id, action === 'up' ? -1 : 1);
@@ -236,7 +236,7 @@ export async function handleRewardsConfig(i: ComponentInteraction, action: strin
     case 'delete':
       if (!i.isButton()) return;
       return i.update({
-        embeds: [warnEmbed(`Supprimer le défi **${c!.title}** (récompense : ${c!.reward_label}) ? Les joueurs qui l’avaient débloqué le perdent dans /rewards ; ce qui a déjà été donné en jeu reste acquis.`, 'Confirmer la suppression')],
+        embeds: [warnEmbed(`Supprimer le défi **${c!.title}** (récompense : ${c!.reward_label}) ? Les joueurs qui l’avaient débloqué le perdent dans /rbks recompenses ; ce qui a déjà été donné en jeu reste acquis.`, 'Confirmer la suppression')],
         components: [
           new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(cid(P, 'deleteok', c!.id)).setLabel('Supprimer').setStyle(ButtonStyle.Danger),
@@ -249,7 +249,7 @@ export async function handleRewardsConfig(i: ComponentInteraction, action: strin
     case 'deleteok':
       challenges.remove(c!.id);
       links.markDirty();
-      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Défi /rewards « ${c!.title} » supprimé.` });
+      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Défi « ${c!.title} » supprimé.` });
       return show(i, listPayload(`🗑️ Défi « ${c!.title} » supprimé.`));
     case 'clear':
       if (!i.isButton()) return;
@@ -265,14 +265,14 @@ export async function handleRewardsConfig(i: ComponentInteraction, action: strin
     case 'clearok': {
       const n = challenges.removeAll();
       links.markDirty();
-      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Tous les défis /rewards supprimés (${n}).` });
+      await audit({ type: 'admin', action: 'reward_challenge', actorId: i.user.id, message: `Tous les défis supprimés (${n}).` });
       return show(i, listPayload(`🗑️ ${n} défi(s) supprimé(s). Ajoute tes propres défis avec le menu ci-dessous.`));
     }
   }
 }
 
 export const rewardsConfigCommand: SlashCommand = {
-  data: new SlashCommandBuilder().setName('rewardsconfig').setDescription('Gérer les défis et récompenses de /rewards'),
+  data: new SlashCommandBuilder().setName('rewardsconfig').setDescription('Gérer les défis et récompenses de /rbks recompenses'),
   feature: 'rewards.manage',
   category: '💬 Communauté',
   help: [{ usage: '/rewardsconfig', description: 'Ajouter, modifier, activer, ordonner ou supprimer les défis et récompenses', feature: 'rewards.manage' }],

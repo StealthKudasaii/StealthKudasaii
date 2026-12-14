@@ -413,7 +413,7 @@ CREATE TABLE roblox_links (
   sync_error TEXT
 );
 
--- Défis de /rewards et récompenses associées (identifiant lu par le jeu)
+-- Défis de /rbks recompenses et récompenses associées (identifiant lu par le jeu)
 CREATE TABLE reward_challenges (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -456,7 +456,7 @@ CREATE TABLE announcement_reactions (
     id: 4,
     name: 'session_confirmations',
     sql: `
--- Confirmation de présence demandée par /rappel
+-- Confirmation de présence demandée par /session rappel
 ALTER TABLE test_session_participants ADD COLUMN confirmed_at INTEGER;
 ALTER TABLE test_session_participants ADD COLUMN reminded_at INTEGER;
 `,

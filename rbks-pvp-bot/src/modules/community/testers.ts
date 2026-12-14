@@ -18,7 +18,7 @@ export { testerRoles };
 /**
  * Parcours des testeurs : candidature acceptée → 🆕 Nouveau testeur → session de test terminée → ✅ Testeur confirmé.
  * À la fin d'une session, tous les inscrits (hors liste d'attente) sont confirmés, sauf ceux que le staff
- * a marqués absents avec /testeurs presence. Le staff peut aussi marquer présent quelqu'un de non inscrit.
+ * a marqués absents avec /session testeurs presence. Le staff peut aussi marquer présent quelqu'un de non inscrit.
  */
 
 const log = childLogger('testers');
@@ -116,7 +116,7 @@ onSessionEnded(async (s) => {
   if (testerRoles().confirmedRole) await confirmAttendees(s);
 });
 
-// ───────────── Commande /testeurs ─────────────
+// ───────────── Commande /session testeurs ─────────────
 
 function checkRole(role: Role, me: { roles: { highest: { position: number } } }, guildId: string): string | null {
   if (role.id === guildId) return '@everyone ne peut pas être utilisé.';
@@ -201,9 +201,9 @@ export const testersModule: BotModule = {
                 `✅ Testeur confirmé : ${confirmedRole ? `<@&${confirmedRole}>` : '⚠️ introuvable — le rôle 🧪 Testeur n’existe pas ; choisis-en un avec `confirme`.'}\n\n` +
                 `• Candidature acceptée (formulaire qui donne ${confirmedRole ? `<@&${confirmedRole}>` : 'le rôle Testeur'}) → reçoit ${newRole ? `<@&${newRole}>` : 'le rôle Nouveau testeur'}.\n` +
                 '• Fin d’une session de test → tous les **inscrits** (pas la liste d’attente) deviennent Testeur confirmé.\n' +
-                '• Inscrit mais pas venu ? `/testeurs presence present:False` avant la fin de la session.' +
+                '• Inscrit mais pas venu ? `/session testeurs presence present:False` avant la fin de la session.' +
                 (retro ? `\n\n🎉 ${retro} testeur(s) déjà venus à une session confirmé(s).` : '') +
-                '\n\nAstuce : `/testsession create priorite_nouveaux:True mention:@Nouveau testeur` pour cibler les nouveaux.',
+                '\n\nAstuce : `/session creer priorite_nouveaux:True mention:@Nouveau testeur` pour cibler les nouveaux.',
             }),
           );
         }
@@ -219,7 +219,7 @@ export const testersModule: BotModule = {
           if (present && s.status === 'ended') {
             const out = await confirmTester(user.id, s, i.user.id);
             extra =
-              out === 'confirmed' ? `\n🎉 <@${user.id}> est maintenant Testeur confirmé.` : out === 'already' ? '\nDéjà testeur confirmé.' : out === 'not_configured' ? '\n⚠️ Rôle Testeur confirmé introuvable : vérifie `/testeurs roles`.' : '\n⚠️ Rôle non attribué (membre parti ou rôle au-dessus du bot).';
+              out === 'confirmed' ? `\n🎉 <@${user.id}> est maintenant Testeur confirmé.` : out === 'already' ? '\nDéjà testeur confirmé.' : out === 'not_configured' ? '\n⚠️ Rôle Testeur confirmé introuvable : vérifie `/session testeurs roles`.' : '\n⚠️ Rôle non attribué (membre parti ou rôle au-dessus du bot).';
           } else if (present) extra = '\nIl sera confirmé automatiquement à la fin de la session.';
           else if (s.status !== 'ended') extra = '\nIl ne sera pas confirmé à la fin de la session.';
           await audit({ type: 'community', action: 'session_attendance', actorId: i.user.id, target: `Session n°${s.id}`, message: `<@${user.id}> marqué ${present ? 'présent' : 'absent'} à « ${s.name} ».` });
@@ -259,7 +259,7 @@ export const testersModule: BotModule = {
         }
 
         // nouveaux
-        if (!newRole) return fail(i, 'Rôle « Nouveau testeur » introuvable : crée un rôle dont le nom contient « nouveau » et « testeur », ou choisis-le avec `/testeurs roles`.');
+        if (!newRole) return fail(i, 'Rôle « Nouveau testeur » introuvable : crée un rôle dont le nom contient « nouveau » et « testeur », ou choisis-le avec `/session testeurs roles`.');
         const role = i.guild.roles.cache.get(newRole);
         if (!role) return fail(i, 'Le rôle « Nouveau testeur » configuré n’existe plus.');
         const list = [...role.members.values()].filter((m) => !m.user.bot);

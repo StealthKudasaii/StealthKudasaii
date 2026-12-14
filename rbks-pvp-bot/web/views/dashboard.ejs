@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <% if (!setupDone) { %>
-<div class="flash info">Le serveur n’est pas encore configuré. Lance <code>/setup installer</code> sur Discord pour créer les rôles, salons et panneaux.</div>
+<div class="flash info">Le serveur n’est pas encore configuré. Lance <code>/admin setup installer</code> sur Discord pour créer les rôles, salons et panneaux.</div>
 <% } %>
 <div class="grid grid-4">
   <div class="stat"><div class="label">Membres</div><div class="value"><%= stats.members ?? '—' %></div><div class="sub"><%= stats.testers ?? 0 %> testeur(s)</div></div>

@@ -106,7 +106,7 @@ export async function completeLink(discordId: string, profile: RobloxProfile, me
   void syncUser(discordId);
   const member = await tryGetGuild()?.members.fetch(discordId).catch(() => null);
   await member
-    ?.send({ embeds: [brandEmbed({ title: '🔗 Compte Roblox relié', description: `Ton compte Discord est maintenant relié à **${profile.username}**. Tes récompenses débloquées arriveront en jeu automatiquement. Suis tes défis avec \`/rewards\`.` })] })
+    ?.send({ embeds: [brandEmbed({ title: '🔗 Compte Roblox relié', description: `Ton compte Discord est maintenant relié à **${profile.username}**. Tes récompenses débloquées arriveront en jeu automatiquement. Suis tes défis avec \`/rbks recompenses\`.` })] })
     .catch(() => undefined);
   return null;
 }

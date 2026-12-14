@@ -25,7 +25,7 @@ import { syncRoadmap } from '../dev/dev.service';
 const log = childLogger('setup');
 
 /**
- * Verrou de la structure : une fois le serveur installé, /setup installer et /setup cleanup
+ * Verrou de la structure : une fois le serveur installé, /admin setup installer et /admin setup nettoyer
  * ne modifient plus rien (rôles, ordre des rôles, salons, permissions) sans déverrouillage explicite.
  */
 export function isSetupLocked(): boolean {
@@ -34,9 +34,9 @@ export function isSetupLocked(): boolean {
 }
 
 const LOCKED_MESSAGE =
-  '🔒 La structure du serveur est **verrouillée** : `/setup` ne modifie plus les rôles, leur ordre, les salons ni leurs permissions.\n\nPour changer le salon utilisé par une fonction du bot, utilise `/salon definir` (aucune modification de salon). Pour relancer volontairement l’installation : `/setup deverrouiller`.';
+  '🔒 La structure du serveur est **verrouillée** : `/admin setup` ne modifie plus les rôles, leur ordre, les salons ni leurs permissions.\n\nPour changer le salon utilisé par une fonction du bot, utilise `/admin salon definir` (aucune modification de salon). Pour relancer volontairement l’installation : `/admin setup deverrouiller`.';
 
-/** Fonctions du bot qui utilisent un salon (pour /salon). */
+/** Fonctions du bot qui utilisent un salon (pour /admin salon). */
 const CHANNEL_FUNCTIONS: { key: string; label: string; voice: boolean }[] = [
   ...allChannelSpecs().map((s) => ({ key: s.key as string, label: `${s.type === ChannelType.GuildVoice ? '🔊 ' : '#'}${s.name}`, voice: s.type === ChannelType.GuildVoice })),
   { key: 'roadmap', label: 'Roadmap (par défaut #release)', voice: false },
@@ -81,7 +81,7 @@ export async function publishAllPanels(): Promise<string[]> {
     ['Suggestions', publishSuggestionPanel],
     ['Bugs', publishBugPanel],
     ['Roadmap', () => syncRoadmap(false)],
-    ['Sessions de test', async () => { if (!(await publishBoard())) throw new Error('salon non choisi (/testsession panneau)'); }],
+    ['Sessions de test', async () => { if (!(await publishBoard())) throw new Error('salon non choisi (/session panneau)'); }],
   ];
   for (const [name, fn] of steps) {
     try {
@@ -102,7 +102,7 @@ async function apply(guild: Guild, actorId: string) {
     type: 'admin',
     action: 'setup',
     actorId,
-    message: `/setup appliqué : ${result.items.filter((i) => i.action !== 'ok').length} modification(s), ${result.errors.length} erreur(s).`,
+    message: `/admin setup appliqué : ${result.items.filter((i) => i.action !== 'ok').length} modification(s), ${result.errors.length} erreur(s).`,
   });
   return { result, panels };
 }
@@ -131,7 +131,7 @@ async function handle(i: ComponentInteraction, action: string) {
       await i.update({ embeds: [infoEmbed('Nettoyage en cours…')], components: [] });
       const items = await computeCleanup(i.guild);
       const res = await applyCleanup(i.guild, items);
-      await audit({ type: 'admin', action: 'setup_cleanup', actorId: i.user.id, message: `/setup cleanup : ${res.done} élément(s) nettoyé(s).` });
+      await audit({ type: 'admin', action: 'setup_cleanup', actorId: i.user.id, message: `/admin setup nettoyer : ${res.done} élément(s) nettoyé(s).` });
       return i.editReply({ embeds: [successEmbed(`${res.done} élément(s) nettoyé(s).${res.errors.length ? `\n\n⛔ ${res.errors.join('\n⛔ ')}` : ''}`)] });
     }
   }
@@ -149,8 +149,8 @@ export const setupModule: BotModule = {
         .addSubcommand((s) => s.setName('installer').setDescription('Créer/corriger rôles, salons et permissions (aperçu avant application)'))
         .addSubcommand((s) => s.setName('cleanup').setDescription('Nettoyer les éléments gérés par le bot devenus inutiles (aperçu + confirmation)'))
         .addSubcommand((s) => s.setName('panneaux').setDescription('Republier/mettre à jour les messages permanents (tickets, notifications…)'))
-        .addSubcommand((s) => s.setName('verrouiller').setDescription('Interdire toute modification des rôles et salons par /setup'))
-        .addSubcommand((s) => s.setName('deverrouiller').setDescription('Autoriser à nouveau /setup installer et /setup cleanup')),
+        .addSubcommand((s) => s.setName('verrouiller').setDescription('Interdire toute modification des rôles et salons par /admin setup'))
+        .addSubcommand((s) => s.setName('deverrouiller').setDescription('Autoriser à nouveau /admin setup installer et /admin setup nettoyer')),
       feature: 'setup',
       category: '⚙️ Administration',
       help: [
@@ -168,12 +168,12 @@ export const setupModule: BotModule = {
         }
         if (sub === 'verrouiller' || sub === 'deverrouiller') {
           setSetting('setup.locked', sub === 'verrouiller');
-          await audit({ type: 'admin', action: `setup_${sub}`, actorId: i.user.id, message: `Structure du serveur ${sub === 'verrouiller' ? 'verrouillée' : 'déverrouillée'} pour /setup.` });
+          await audit({ type: 'admin', action: `setup_${sub}`, actorId: i.user.id, message: `Structure du serveur ${sub === 'verrouiller' ? 'verrouillée' : 'déverrouillée'} pour /admin setup.` });
           return ephemeral(
             i,
             sub === 'verrouiller'
-              ? successEmbed('Structure verrouillée : `/setup` ne modifiera plus les rôles ni les salons.')
-              : infoEmbed('⚠️ Déverrouillé : `/setup installer` peut à nouveau créer/réordonner des rôles et corriger des salons. Pense à reverrouiller ensuite avec `/setup verrouiller`.'),
+              ? successEmbed('Structure verrouillée : `/admin setup` ne modifiera plus les rôles ni les salons.')
+              : infoEmbed('⚠️ Déverrouillé : `/admin setup installer` peut à nouveau créer/réordonner des rôles et corriger des salons. Pense à reverrouiller ensuite avec `/admin setup verrouiller`.'),
           );
         }
         if (isSetupLocked()) return ephemeral(i, infoEmbed(LOCKED_MESSAGE));
@@ -245,7 +245,7 @@ export const setupModule: BotModule = {
         setSetting('channels.overrides', overrides);
         await audit({ type: 'admin', action: 'channel_assign', actorId: i.user.id, target: key, message: `Salon de « ${fn.label} » : <#${ch.id}>.` });
         if (key === 'sessions') await publishBoard().catch(() => undefined);
-        return ephemeral(i, successEmbed(`**${fn.label}** utilise maintenant <#${ch.id}>. Aucun salon n’a été modifié.${['rules', 'notifications', 'open_ticket', 'suggestions', 'bugs'].includes(key) ? '\nPour y déplacer le panneau correspondant : `/setup panneaux`.' : ''}`));
+        return ephemeral(i, successEmbed(`**${fn.label}** utilise maintenant <#${ch.id}>. Aucun salon n’a été modifié.${['rules', 'notifications', 'open_ticket', 'suggestions', 'bugs'].includes(key) ? '\nPour y déplacer le panneau correspondant : `/admin setup panneaux`.' : ''}`));
       },
     },
   ],

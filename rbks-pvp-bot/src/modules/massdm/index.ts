@@ -173,7 +173,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
               embeds: [
                 brandEmbed({
                   title: `✅ Envoi « ${c.name} » terminé`,
-                  description: `📬 Reçus : **${n.sent}**\n❌ Échecs : **${n.failed}**${n.failed ? ' (MP fermés ou membre parti — ils peuvent retrouver leur clé avec `/macle`)' : ''}\n⏱️ Durée : ${formatDuration(Date.now() - started)}`,
+                  description: `📬 Reçus : **${n.sent}**\n❌ Échecs : **${n.failed}**${n.failed ? ' (MP fermés ou membre parti — ils peuvent retrouver leur clé avec `/rbks cle`)' : ''}\n⏱️ Durée : ${formatDuration(Date.now() - started)}`,
                   color: n.failed ? COLORS.warning : COLORS.success,
                 }),
               ],
@@ -181,7 +181,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
             })
             .catch(() => undefined);
         })
-        .catch((e) => i.editReply({ embeds: [warnEmbed(`Envoi interrompu : ${(e as Error).message}. Relance-le avec /massdm open.`)] }).catch(() => undefined));
+        .catch((e) => i.editReply({ embeds: [warnEmbed(`Envoi interrompu : ${(e as Error).message}. Relance-le avec /publier mp ouvrir.`)] }).catch(() => undefined));
       return;
     }
     case 'export': {
@@ -201,7 +201,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
     case 'delete': {
       if (!i.isButton()) return;
       return i.update({
-        embeds: [warnEmbed(`Supprimer le lot « ${c.name} » ? ${c.with_keys ? 'Ses clés seront effacées du bot (`/macle` ne les affichera plus). Pense à les retirer aussi du jeu.' : ''}`, 'Confirmer la suppression')],
+        embeds: [warnEmbed(`Supprimer le lot « ${c.name} » ? ${c.with_keys ? 'Ses clés seront effacées du bot (`/rbks cle` ne les affichera plus). Pense à les retirer aussi du jeu.' : ''}`, 'Confirmer la suppression')],
         components: [
           new ActionRowBuilder<ButtonBuilder>().addComponents(
             new ButtonBuilder().setCustomId(cid(P, 'deleteok', c.id)).setLabel('Supprimer définitivement').setStyle(ButtonStyle.Danger),
@@ -285,13 +285,13 @@ export const massdmModule: BotModule = {
             return fail(
               i,
               target === 'confirmes'
-                ? 'Personne n’a encore confirmé sa présence pour cette session. Envoie d’abord `/rappel`, ou choisis la cible « Tous les inscrits ».'
+                ? 'Personne n’a encore confirmé sa présence pour cette session. Envoie d’abord `/session rappel`, ou choisis la cible « Tous les inscrits ».'
                 : 'Aucun participant pour cette session.',
             );
           }
           const askedName = i.options.getString('nom')?.trim();
-          if (askedName && campaigns.byName(askedName)) return fail(i, `Le lot « ${askedName} » existe déjà : choisis un autre nom ou ouvre-le avec \`/massdm open\`.`);
-          // Un vrai lot : visible dans /massdm list et /massdm open, avec suivi, relance des échecs et export des clés.
+          if (askedName && campaigns.byName(askedName)) return fail(i, `Le lot « ${askedName} » existe déjà : choisis un autre nom ou ouvre-le avec \`/publier mp ouvrir\`.`);
+          // Un vrai lot : visible dans /publier mp liste et /publier mp ouvrir, avec suivi, relance des échecs et export des clés.
           const id = campaigns.create({
             name: askedName || campaigns.uniqueName(session.name),
             roleId: null,
@@ -305,7 +305,7 @@ export const massdmModule: BotModule = {
         }
         if (sub === 'list') {
           const list = campaigns.list();
-          const e = brandEmbed({ title: '📨 Envois groupés', description: list.length ? undefined : 'Aucun lot. Crée-en un avec `/massdm create`.' });
+          const e = brandEmbed({ title: '📨 Envois groupés', description: list.length ? undefined : 'Aucun lot. Crée-en un avec `/publier mp creer`.' });
           for (const c of list.slice(0, 25)) {
             const n = campaigns.counts(c.id);
             e.addFields({ name: `${c.name} — ${STATUS_LABEL[c.status]}`, value: `${c.session_id ? `🎮 ${sessionLabel(c.session_id, c.session_target)}` : `<@&${c.role_id}>`} • ${n.sent}/${n.total} reçu(s), ${n.failed} échec(s)${c.with_keys ? ' • 🔑 clés' : ''} • créé ${discordTs(c.created_at, 'R')}` });
@@ -314,7 +314,7 @@ export const massdmModule: BotModule = {
         }
         if (sub === 'create') {
           const name = i.options.getString('nom', true).trim();
-          if (campaigns.byName(name)) return fail(i, `Le lot « ${name} » existe déjà : ouvre-le avec \`/massdm open\`.`);
+          if (campaigns.byName(name)) return fail(i, `Le lot « ${name} » existe déjà : ouvre-le avec \`/publier mp ouvrir\`.`);
           const role = i.options.getRole('role') ?? (managedRole('tester') ? i.guild.roles.cache.get(managedRole('tester')!) : null);
           if (!role) return fail(i, 'Choisis le rôle des destinataires (option « role »).');
           if (role.id === i.guild.id) return fail(i, 'Envoyer un MP à tout le serveur (@everyone) n’est pas autorisé : choisis un rôle précis.');

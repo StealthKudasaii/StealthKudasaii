@@ -67,12 +67,12 @@ test('/rappel : message privé valide et boutons acceptés en MP', () => {
 test('/emojis reste dans les limites de Discord même avec 300 emojis', async () => {
   const { Collection } = await import('discord.js');
   const { commandsJson } = await import('../src/bot');
-  const { getCommand } = await import('../src/bot/registry');
+  const { sourceCommands } = await import('../src/bot/registry');
   const { embedLength } = await import('../src/bot/ui/embeds');
   commandsJson();
   const emojis = new Collection(Array.from({ length: 300 }, (_, k) => [String(1e17 + k), { id: String(1e17 + k), name: `emoji_tres_long_${k}`, animated: k % 2 === 0, available: true }] as const));
   let payload: any = null;
-  await getCommand('emojis')!.execute({ guild: { emojis: { cache: emojis } }, reply: async (p: unknown) => (payload = p) } as never);
+  await sourceCommands().get('emojis')!.execute({ guild: { emojis: { cache: emojis } }, reply: async (p: unknown) => (payload = p) } as never);
   const e = payload.embeds[0];
   assert.doesNotThrow(() => e.toJSON());
   assert.ok(embedLength(e) <= 6000, `taille ${embedLength(e)}`);

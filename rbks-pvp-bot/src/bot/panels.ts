@@ -10,7 +10,7 @@ import { upsertMessage } from './messages';
  */
 export async function publishPanel(key: string, channel: ChannelKey, payload: MessageCreateOptions & MessageEditOptions): Promise<{ channelId: string; messageId: string }> {
   const target = channelId(channel);
-  if (!target) throw new Error(`Salon « ${channel} » non configuré : lance d’abord /setup installer.`);
+  if (!target) throw new Error(`Salon « ${channel} » non configuré : lance d’abord /admin setup installer.`);
   const panels = getSetting('panels');
   const location = await upsertMessage(target, panels[key] ?? {}, payload);
   setSetting('panels', { ...getSetting('panels'), [key]: location });

@@ -9,7 +9,7 @@ import { roleId } from './resources';
  * Elles sont indépendantes des permissions d'affichage Discord.
  */
 export const FEATURES = {
-  'setup': { label: 'Configuration du serveur (/setup)', group: 'Administration', defaults: ['founder', 'cofounder'] },
+  'setup': { label: 'Configuration du serveur (/admin setup)', group: 'Administration', defaults: ['founder', 'cofounder'] },
   'permissions': { label: 'Gestion des permissions du bot', group: 'Administration', defaults: ['founder'] },
   'bot.manage': { label: 'Profil et présence du bot', group: 'Administration', defaults: ['founder'] },
   'panel.access': { label: 'Accès au panel web', group: 'Administration', defaults: ['founder', 'cofounder', 'admin'] },
@@ -27,7 +27,7 @@ export const FEATURES = {
   'suggestions.manage': { label: 'Gérer les suggestions', group: 'Communauté', defaults: ['founder', 'cofounder', 'admin', 'moderator'] },
   'bugs.manage': { label: 'Gérer les bugs', group: 'Communauté', defaults: ['founder', 'cofounder', 'admin', 'moderator', 'developer'] },
   'testsessions.manage': { label: 'Sessions de test', group: 'Communauté', defaults: ['founder', 'cofounder', 'admin', 'developer'] },
-  'rewards.manage': { label: 'Récompenses /rewards et comptes Roblox', group: 'Communauté', defaults: ['founder', 'cofounder'] },
+  'rewards.manage': { label: 'Récompenses et comptes Roblox', group: 'Communauté', defaults: ['founder', 'cofounder'] },
   'massdm.manage': { label: 'Messages privés groupés et clés d’accès', group: 'Communication', defaults: ['founder', 'cofounder'] },
   'polls.manage': { label: 'Sondages', group: 'Communauté', defaults: ['founder', 'cofounder', 'admin', 'moderator'] },
 } satisfies Record<string, { label: string; group: string; defaults: RoleKey[] }>;
@@ -38,7 +38,7 @@ export function isFeature(x: string): x is Feature {
   return Object.prototype.hasOwnProperty.call(FEATURES, x);
 }
 
-/** Rôles autorisés pour une fonctionnalité : configuration explicite, sinon rôles par défaut créés par /setup. */
+/** Rôles autorisés pour une fonctionnalité : configuration explicite, sinon rôles par défaut créés par /admin setup. */
 export function featureRoleIds(feature: Feature): string[] {
   const row = db().prepare('SELECT role_ids FROM feature_roles WHERE feature = ?').get(feature) as { role_ids: string } | undefined;
   if (row) return parseJson<string[]>(row.role_ids, []);

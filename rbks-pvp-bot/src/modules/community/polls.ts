@@ -462,7 +462,7 @@ function previewPayload(draftId: string, d: Draft, meta: OptionMeta[]) {
   const e = pollEmbed(fake, d.imageFile?.url ?? null);
   e.setFooter({ text: 'Aperçu — pas encore publié' });
   const info = infoEmbed(
-    `Sera publié dans <#${d.channelId}>${d.mentionRoleId ? ` avec une mention de <@&${d.mentionRoleId}>` : ''}.\n${d.durationMs ? `Fin automatique dans ${formatDuration(d.durationMs)}.` : 'Pas de fin automatique : termine-le avec `/poll end`.'}`,
+    `Sera publié dans <#${d.channelId}>${d.mentionRoleId ? ` avec une mention de <@&${d.mentionRoleId}>` : ''}.\n${d.durationMs ? `Fin automatique dans ${formatDuration(d.durationMs)}.` : 'Pas de fin automatique : termine-le avec `/publier sondage terminer`.'}`,
     'Aperçu du sondage',
   );
   return {
@@ -486,8 +486,8 @@ async function handleDraft(i: ComponentInteraction, action: string, draftId: str
   if (!(await requireFeature(i, 'polls.manage'))) return;
   const d = drafts.get(draftId);
   if (!d) {
-    if (i.isMessageComponent()) return i.update({ embeds: [warnEmbed('Ce brouillon a expiré (1 heure). Relance `/poll create`.')], components: [] });
-    return fail(i, 'Brouillon expiré : relance /poll create.');
+    if (i.isMessageComponent()) return i.update({ embeds: [warnEmbed('Ce brouillon a expiré (1 heure). Relance `/publier sondage creer`.')], components: [] });
+    return fail(i, 'Brouillon expiré : relance /publier sondage creer.');
   }
   switch (action) {
     case 'edit':
@@ -538,7 +538,7 @@ async function handleDraft(i: ComponentInteraction, action: string, draftId: str
           imageFile: d.imageFile,
         });
         drafts.delete(draftId);
-        return i.editReply({ embeds: [infoEmbed(`Sondage **n°${p.id}** publié dans <#${p.channel_id}>.\nPour le clôturer avec une conclusion : \`/poll end sondage:${p.id} conclusion:…\``, '📢 Publié')] });
+        return i.editReply({ embeds: [infoEmbed(`Sondage **n°${p.id}** publié dans <#${p.channel_id}>.\nPour le clôturer avec une conclusion : \`/publier sondage terminer sondage:${p.id} conclusion:…\``, '📢 Publié')] });
       } catch (e) {
         return i.editReply({ embeds: [warnEmbed((e as Error).message, 'Publication impossible')], components: [previewPayload(draftId, d, parsed.meta).components[0]] });
       }

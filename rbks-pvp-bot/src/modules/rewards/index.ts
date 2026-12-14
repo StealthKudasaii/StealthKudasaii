@@ -96,7 +96,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
   }
   if (action === 'verify' && i.isButton()) {
     const v = getVerification(i.user.id);
-    if (!v) return i.update({ embeds: [warnEmbed('La vérification a expiré. Refais /rewards puis « Relier mon compte Roblox ».')], components: [] });
+    if (!v) return i.update({ embeds: [warnEmbed('La vérification a expiré. Refais /rbks recompenses puis « Relier mon compte Roblox ».')], components: [] });
     const wait = hitCooldown(`rwdverify:${i.user.id}`, 5000);
     if (wait) return fail(i, 'Patiente quelques secondes avant de revérifier.');
     await i.deferUpdate();
@@ -107,7 +107,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
       return i.editReply(verificationPayload(v, `⚠️ ${(e as Error).message}`));
     }
     if (!descriptionHasPhrase(profile.description, v.phrase)) {
-      return i.editReply(verificationPayload(v, '❌ Phrase introuvable dans ta description. Vérifie que tu as bien **enregistré** ton profil, puis réessaie (Roblox peut mettre quelques secondes à la mettre à jour). Si Roblox a remplacé des mots par des #, refais /rewards pour obtenir une nouvelle phrase.'));
+      return i.editReply(verificationPayload(v, '❌ Phrase introuvable dans ta description. Vérifie que tu as bien **enregistré** ton profil, puis réessaie (Roblox peut mettre quelques secondes à la mettre à jour). Si Roblox a remplacé des mots par des #, refais /rbks recompenses pour obtenir une nouvelle phrase.'));
     }
     const err = await completeLink(i.user.id, { id: profile.id, username: profile.username, displayName: profile.displayName }, 'description du profil');
     if (err) return i.editReply({ embeds: [warnEmbed(err)], components: [] });
@@ -128,7 +128,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
     if (!link) return fail(i, 'Ce membre n’a pas de compte relié.');
     links.remove(args[0]);
     await audit({ type: 'admin', action: 'roblox_unlink', actorId: i.user.id, target: `<@${args[0]}>`, message: `Compte Roblox ${link.roblox_username} (${link.roblox_id}) délié de <@${args[0]}>.` });
-    return i.update({ embeds: [successEmbed(`Compte Roblox **${link.roblox_username}** délié. Le membre peut relier un autre compte avec /rewards.`)], components: [] });
+    return i.update({ embeds: [successEmbed(`Compte Roblox **${link.roblox_username}** délié. Le membre peut relier un autre compte avec /rbks recompenses.`)], components: [] });
   }
 }
 

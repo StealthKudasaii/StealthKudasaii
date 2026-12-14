@@ -35,7 +35,7 @@ Navigateur ◄►│ web/ (Express : OAuth2, sessions, CSRF, routes du panel)   
 | Table | Contenu |
 |---|---|
 | `settings` | Réglages clé/valeur JSON (marque, présence, salons réaffectés, logs, tickets, panneaux…). |
-| `managed_resources` | Rôles/catégories/salons créés ou repris par `/setup` (clé stable → identifiant Discord). |
+| `managed_resources` | Rôles/catégories/salons créés ou repris par `/admin setup` (clé stable → identifiant Discord). |
 | `feature_roles` | Rôles autorisés par fonctionnalité (sinon valeurs par défaut). |
 | `audit_logs` | Journal de toutes les actions. |
 | `ticket_reasons`, `tickets`, `ticket_notes` | Motifs, tickets, notes internes. |

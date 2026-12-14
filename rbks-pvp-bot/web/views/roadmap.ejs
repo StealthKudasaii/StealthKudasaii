@@ -4,7 +4,7 @@
     <form method="post" action="/dev/roadmap/publish" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn-primary btn-sm" type="submit">Mettre à jour sur Discord</button></form>
     <form method="post" action="/dev/roadmap/publish" class="inline" data-confirm="Supprimer et republier tous les messages de la roadmap, dans l’ordre ?"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="reset" value="1"><button class="btn-sm" type="submit">Republier dans l’ordre</button></form>
   </span></h2>
-  <p class="muted">Publiée dans <%= channel ? 'le salon configuré (par défaut #release)' : 'aucun salon : lance /setup installer' %>. Chaque modification met à jour les messages existants automatiquement.</p>
+  <p class="muted">Publiée dans <%= channel ? 'le salon configuré (par défaut #release)' : 'aucun salon : lance /admin setup installer' %>. Chaque modification met à jour les messages existants automatiquement.</p>
 </div>
 <% for (const c of categories) { const avg = c.items.length ? Math.round(c.items.reduce((n, i) => n + i.progress, 0) / c.items.length) : 0; %>
 <div class="card">

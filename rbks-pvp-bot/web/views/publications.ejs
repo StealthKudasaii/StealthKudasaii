@@ -12,14 +12,14 @@
     </div>
     <label>Titre</label><input type="text" name="title" maxlength="200" value="<%= e.title || '' %>" required>
     <label>Description</label><textarea name="description" rows="5" maxlength="4000"><%= e.description || '' %></textarea>
-    <div class="hint">Emojis : écris <code>:nom:</code> (ex. <code>:fire:</code> ou un emoji du serveur comme <code>:katon:</code>), le bot le remplace en publiant. Liste complète avec <code>/emojis</code> sur Discord.</div>
+    <div class="hint">Emojis : écris <code>:nom:</code> (ex. <code>:fire:</code> ou un emoji du serveur comme <code>:katon:</code>), le bot le remplace en publiant. Liste complète avec <code>/publier emojis</code> sur Discord.</div>
     <div class="grid grid-3" data-kind="patchnote">
       <div><label>✨ Nouveautés (une par ligne)</label><textarea name="features" rows="5"><%= e.features || '' %></textarea></div>
       <div><label>🛠️ Corrections</label><textarea name="fixes" rows="5"><%= e.fixes || '' %></textarea></div>
       <div><label>⚖️ Équilibrage</label><textarea name="balance" rows="5"><%= e.balance || '' %></textarea></div>
     </div>
     <label>Image (URL, facultatif)</label><input type="url" name="image_url" value="<%= e.image_url && !e.image_url.includes('discordapp') ? e.image_url : '' %>" placeholder="https://…">
-    <div class="hint">Pour joindre directement un fichier image, utilise la commande Discord <code>/patchnote create</code> ou <code>/announcement create</code>.</div>
+    <div class="hint">Pour joindre directement un fichier image, utilise la commande Discord <code>/publier patchnote creer</code> ou <code>/publier annonce creer</code>.</div>
     <% if (!edit) { %><label class="check"><input type="checkbox" name="ping"> Mentionner le rôle de notification correspondant</label><% } %>
     <div class="actions"><button class="btn-primary" type="submit"><%= edit ? 'Mettre à jour sur Discord' : 'Publier sur Discord' %></button></div>
   </form>

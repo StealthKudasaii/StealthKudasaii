@@ -2,7 +2,7 @@ import { db } from '../db';
 import { getSetting } from './settings';
 import type { CategoryKey, ChannelKey, RoleKey } from '../config/layout';
 
-/** Éléments Discord créés/reconnus par /setup, indexés par clé stable. */
+/** Éléments Discord créés/reconnus par /admin setup, indexés par clé stable. */
 export type ResourceKind = 'role' | 'category' | 'channel';
 
 export interface ManagedResource {
@@ -37,7 +37,7 @@ export function roleId(key: RoleKey): string | null {
   return getResource(`role:${key}`)?.discord_id ?? null;
 }
 
-/** Salon configuré : réaffectation manuelle (panel) prioritaire, sinon salon créé par /setup. */
+/** Salon configuré : réaffectation manuelle (panel) prioritaire, sinon salon créé par /admin setup. */
 export function channelId(key: ChannelKey): string | null {
   const override = getSetting('channels.overrides')[key];
   if (override) return override;

@@ -135,7 +135,7 @@ export async function addBugNote(id: number, actorId: string, content: string): 
 export async function publishBugPanel() {
   const e = brandEmbed({
     title: '🐞 Signaler un bug',
-    description: 'Tu as trouvé un bug dans RBKS PVP ? Clique sur le bouton ou utilise `/bugreport`.\nDécris le problème, les étapes pour le reproduire et joins une capture si possible. Merci de ne pas partager publiquement les failles exploitables.',
+    description: 'Tu as trouvé un bug dans RBKS PVP ? Clique sur le bouton ou utilise `/rbks bug`.\nDécris le problème, les étapes pour le reproduire et joins une capture si possible. Merci de ne pas partager publiquement les failles exploitables.',
     timestamp: false,
   });
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid('bug', 'new')).setLabel('Signaler un bug').setEmoji('🐞').setStyle(ButtonStyle.Danger));

@@ -1,5 +1,5 @@
 /**
- * Signale qu'un membre a peut-être progressé sur un défi /rewards (invitation, candidature acceptée,
+ * Signale qu'un membre a peut-être progressé sur un défi /rbks recompenses (invitation, candidature acceptée,
  * bug résolu…). Le module rewards s'y abonne : les autres modules n'ont pas besoin de le connaître.
  */
 type Listener = (userId: string) => void;

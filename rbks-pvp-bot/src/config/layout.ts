@@ -1,7 +1,7 @@
 import { ChannelType, PermissionFlagsBits as P } from 'discord.js';
 
 /**
- * Structure cible du serveur RBKS PVP, utilisée par /setup.
+ * Structure cible du serveur RBKS PVP, utilisée par /admin setup.
  * Chaque élément a une clé stable : c'est elle (et non le nom) qui permet au bot
  * de reconnaître ses éléments même s'ils sont renommés.
  */
@@ -172,8 +172,8 @@ export const CATEGORY_SPECS: CategorySpec[] = [
     channels: [
       { key: 'release', name: 'release', aliases: ['releases'], type: T, preset: 'public_readonly', topic: 'Versions du jeu et roadmap' },
       { key: 'todo', name: 'to-do', aliases: ['todo'], type: T, preset: 'public_readonly', topic: 'Suivi des tâches de développement' },
-      { key: 'suggestions', name: 'suggestions', type: T, preset: 'public_readonly_threads', topic: 'Propose tes idées avec /suggestion' },
-      { key: 'bugs', name: 'bugs', type: T, preset: 'testers_readonly', topic: 'Signalements de bugs — utilise /bugreport' },
+      { key: 'suggestions', name: 'suggestions', type: T, preset: 'public_readonly_threads', topic: 'Propose tes idées avec /rbks suggestion' },
+      { key: 'bugs', name: 'bugs', type: T, preset: 'testers_readonly', topic: 'Signalements de bugs — utilise /rbks bug' },
       { key: 'testers', name: 'testeurs', aliases: ['testers'], type: T, preset: 'testers_chat', topic: 'Espace des testeurs' },
       { key: 'resources', name: 'ressources', aliases: ['resources'], type: T, preset: 'dev_chat', topic: 'Ressources de l’équipe de développement' },
       { key: 'test_voice', name: 'Session de test', type: V, preset: 'testers_voice' },

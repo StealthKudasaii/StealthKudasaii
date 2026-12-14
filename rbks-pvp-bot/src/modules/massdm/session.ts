@@ -3,7 +3,7 @@ import { discordTs, formatDate } from '../../core/time';
 import { truncate } from '../../core/text';
 import { sessions, type TestSession } from '../community/testsessions';
 
-/** Lots /massdm qui ciblent les participants d'une session de test (/massdm sessiontest). */
+/** Lots /publier mp qui ciblent les participants d'une session de test (/session mp). */
 
 export const SESSION_TARGETS = {
   confirmes: { label: 'Participants confirmés (✅)', short: 'participants confirmés' },
@@ -13,7 +13,7 @@ export const SESSION_TARGETS = {
 export type SessionTarget = keyof typeof SESSION_TARGETS;
 export const isSessionTarget = (t: string | null | undefined): t is SessionTarget => !!t && Object.prototype.hasOwnProperty.call(SESSION_TARGETS, t);
 
-/** Destinataires selon la cible : confirmés via /rappel, tous les inscrits, ou inscrits + liste d'attente. */
+/** Destinataires selon la cible : confirmés via /session rappel, tous les inscrits, ou inscrits + liste d'attente. */
 export function sessionRecipients(sessionId: number, target: SessionTarget): string[] {
   return sessions
     .participants(sessionId)

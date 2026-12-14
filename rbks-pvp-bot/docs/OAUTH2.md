@@ -43,5 +43,5 @@ Changer ce secret déconnecte tout le monde du panel.
 |---|---|
 | « Discord a refusé la connexion » | Redirect absent ou différent de `PUBLIC_URL/auth/callback`, ou mauvais `DISCORD_CLIENT_SECRET`. |
 | « Invalid OAuth2 redirect_uri » (page Discord) | Même cause : l’URL n’est pas enregistrée à l’identique. |
-| « Accès refusé » | Ton compte n’a pas de rôle autorisé (voir `/permissions view`) ou n’est pas sur le serveur. |
+| « Accès refusé » | Ton compte n’a pas de rôle autorisé (voir `/admin permissions voir`) ou n’est pas sur le serveur. |
 | « Paramètre de sécurité invalide » | La connexion a expiré ou les cookies sont bloqués : recommence. En HTTPS derrière un proxy, mets `TRUST_PROXY=true`. |

@@ -255,7 +255,7 @@ export async function handleBuilder(i: ComponentInteraction, action: string, arg
     if (!i.isModalSubmit()) return;
     const info = readInfo(i);
     if (info.banner_url && !isHttpUrl(info.banner_url)) return fail(i, 'La bannière doit être une URL http(s) valide.');
-    if (forms.byName(info.name)) return fail(i, `Un formulaire nommé « ${info.name} » existe déjà. Utilise /wledit.`);
+    if (forms.byName(info.name)) return fail(i, `Un formulaire nommé « ${info.name} » existe déjà. Utilise /candidature modifier.`);
     const id = forms.create({ ...info, review_channel_id: channelId('applications'), accepted_role_id: roleId('tester'), created_by: i.user.id });
     await audit({ type: 'applications', action: 'form_create', actorId: i.user.id, target: info.name, message: `Formulaire « ${info.title} » créé.` });
     return showBuilder(i, forms.get(id)!, '✅ Formulaire créé. Ajoute maintenant tes questions, puis publie-le.');

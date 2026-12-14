@@ -120,7 +120,7 @@ Tu pousses sur la branche suivie → environ 1 minute plus tard, le VPS :
 5. redémarre le bot et vérifie qu’il se reconnecte à Discord dans les 90 secondes ;
 6. sinon, **revient automatiquement à la version précédente** et ne retente plus ce commit (le prochain push est essayé normalement).
 
-Chaque mise à jour (ou annulation) est annoncée dans le salon de logs du bot, et `/botinfo` affiche le commit en service. Les migrations de base de données s’appliquent seules au démarrage ; `.env` et `data/` ne sont jamais touchés par les mises à jour.
+Chaque mise à jour (ou annulation) est annoncée dans le salon de logs du bot, et `/rbks info` affiche le commit en service. Les migrations de base de données s’appliquent seules au démarrage ; `.env` et `data/` ne sont jamais touchés par les mises à jour.
 
 ### Commandes utiles
 

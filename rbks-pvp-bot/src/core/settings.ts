@@ -12,7 +12,7 @@ export const SETTING_DEFAULTS = {
     activityText: string;
   },
   'bot.nickname': '' as string,
-  /** Salons réaffectés manuellement depuis le panel (clé du salon → id). Prioritaire sur /setup. */
+  /** Salons réaffectés manuellement depuis le panel (clé du salon → id). Prioritaire sur /admin setup. */
   'channels.overrides': {} as Record<string, string>,
   'logs.enabled': {
     members: true,
@@ -34,7 +34,7 @@ export const SETTING_DEFAULTS = {
   'welcome.dmMessage': 'Bienvenue sur **{serveur}**, {pseudo} ! Pense à lire le règlement et à suivre l’actualité du jeu. Bon jeu ⚔️',
   'rules.title': '📜 Règlement de RBKS PVP',
   'rules.text':
-    '**1.** Respecte tous les membres, staff comme joueurs.\n**2.** Pas de spam, de pub ou de contenu NSFW.\n**3.** Pas de triche, d’exploit ou de partage de failles : signale-les avec `/bugreport`.\n**4.** Les spoils restent dans #spoil.\n**5.** Les décisions du staff s’appliquent ; conteste-les calmement via un ticket.\n\nClique sur le bouton ci-dessous pour confirmer que tu as lu le règlement.',
+    '**1.** Respecte tous les membres, staff comme joueurs.\n**2.** Pas de spam, de pub ou de contenu NSFW.\n**3.** Pas de triche, d’exploit ou de partage de failles : signale-les avec `/rbks bug`.\n**4.** Les spoils restent dans #spoil.\n**5.** Les décisions du staff s’appliquent ; conteste-les calmement via un ticket.\n\nClique sur le bouton ci-dessous pour confirmer que tu as lu le règlement.',
   'tickets.closeMode': 'delete' as 'delete' | 'archive',
   'tickets.maxOpenPerUser': 1,
   'tickets.cooldownSeconds': 120,
@@ -54,7 +54,7 @@ export const SETTING_DEFAULTS = {
   /** Messages « panneau » publiés par le bot (clé → salon/message). */
   'panels': {} as Record<string, { channelId: string; messageId: string }>,
   'internal.lastBackup': 0,
-  /** Verrou de /setup : null = automatique (verrouillé dès que le serveur a été installé une fois). */
+  /** Verrou de /admin setup : null = automatique (verrouillé dès que le serveur a été installé une fois). */
   'setup.locked': null as boolean | null,
   /** Message d’en-tête de la roadmap. */
   'roadmap.header': null as { channelId: string; messageId: string } | null,

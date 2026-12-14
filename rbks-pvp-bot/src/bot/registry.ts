@@ -18,9 +18,15 @@ export function registerModules(list: BotModule[]): void {
   }
 }
 
-export const getCommand = (name: string) => commands.get(name);
+/** Commandes visibles sur Discord (regroupées, voir hubs.ts). Les commandes des modules en sont les sources. */
+let published: Map<string, SlashCommand> | null = null;
+export function publishCommands(list: SlashCommand[]): void {
+  published = new Map(list.map((c) => [c.data.name, c]));
+}
+export const sourceCommands = () => commands;
+export const getCommand = (name: string) => (published ?? commands).get(name);
 export const getComponentHandler = (prefix: string) => components.get(prefix);
-export const allCommands = () => [...commands.values()];
+export const allCommands = () => [...(published ?? commands).values()];
 export const allModules = () => modules;
 
 /** Boutons autorisés en message privé (ex. confirmation de présence). Le reste du bot ne fonctionne que sur le serveur. */

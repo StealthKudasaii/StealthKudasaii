@@ -8,7 +8,7 @@ import { publishPanel } from '../../bot/panels';
 import { roleId } from '../../core/resources';
 import { rateLimit } from '../../core/guards';
 
-/** Rôle Discord associé à chaque type de notification (créé par /setup, modifiable dans le panel). */
+/** Rôle Discord associé à chaque type de notification (créé par /admin setup, modifiable dans le panel). */
 export function notificationRoles(): { key: string; label: string; emoji: string; description: string; roleId: string | null }[] {
   return NOTIFICATION_TYPES.map((n) => ({ key: n.key, label: n.label, emoji: n.emoji, description: n.description, roleId: roleId(n.role) }));
 }
@@ -71,7 +71,7 @@ async function handle(i: ComponentInteraction, action: string) {
   const member = await i.member.fetch();
   if (action === 'open') {
     const select = personalSelect(member);
-    if (!select.options.length) return fail(i, 'Les rôles de notification ne sont pas encore configurés (/setup).');
+    if (!select.options.length) return fail(i, 'Les rôles de notification ne sont pas encore configurés (/admin setup).');
     return ephemeral(i, { embeds: [brandEmbed({ title: '🔔 Mes notifications', description: summary(member), timestamp: false })], components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)] });
   }
   let keys: string[] = [];

@@ -195,7 +195,7 @@ async function setStatus(i: ChatInputCommandInteraction<'cached'>, status: 'open
   forms.update(f.id, { status });
   scheduleFormRefresh(f.id);
   await audit({ type: 'applications', action: `form_${status}`, actorId: i.user.id, target: f.name, message: `Formulaire « ${f.title} » ${status === 'open' ? 'ouvert' : 'fermé'}.` });
-  return ephemeral(i, `Formulaire **${f.title}** ${status === 'open' ? 'ouvert 🔓' : 'fermé 🔒'}.${!f.message_id && status === 'open' ? '\nPense à le publier avec /wledit → Publier.' : ''}`);
+  return ephemeral(i, `Formulaire **${f.title}** ${status === 'open' ? 'ouvert 🔓' : 'fermé 🔒'}.${!f.message_id && status === 'open' ? '\nPense à le publier avec /candidature modifier → Publier.' : ''}`);
 }
 
 export const whitelistModule: BotModule = {
@@ -221,7 +221,7 @@ export const whitelistModule: BotModule = {
     {
       prefix: 'wlq',
       async handle(i, _action, args) {
-        // Sélection d'une candidature depuis /wlreview.
+        // Sélection d'une candidature depuis /candidature examiner.
         if (!i.isStringSelectMenu()) return;
         return handleReview(i, 'view', [i.values[0] ?? args[0]]);
       },
@@ -268,7 +268,7 @@ export const whitelistModule: BotModule = {
       help: [{ usage: '/wllist', description: 'Liste des formulaires', feature: 'whitelist.manage' }],
       async execute(i) {
         const list = forms.list();
-        const e = brandEmbed({ title: '📋 Formulaires de candidature', description: list.length ? undefined : 'Aucun formulaire. Crée-en un avec /wlcreate.' });
+        const e = brandEmbed({ title: '📋 Formulaires de candidature', description: list.length ? undefined : 'Aucun formulaire. Crée-en un avec /candidature creer.' });
         for (const f of list.slice(0, 25)) {
           const s = applications.stats(f.id);
           e.addFields({

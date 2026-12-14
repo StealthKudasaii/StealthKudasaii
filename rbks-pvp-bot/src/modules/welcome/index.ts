@@ -130,7 +130,7 @@ export const joins = {
 // ───────────── Message de bienvenue ─────────────
 
 /**
- * Salon de bienvenue : celui choisi avec /salon ou dans le panel, sinon celui créé par /setup,
+ * Salon de bienvenue : celui choisi avec /admin salon ou dans le panel, sinon celui créé par /admin setup,
  * sinon un salon existant dont le nom contient « bienvenue » ou « welcome » (aucune création nécessaire).
  */
 export function welcomeChannelId(): string | null {
@@ -227,7 +227,7 @@ export function attachWelcome(client: Client, onJoined: (member: GuildMember, jo
   });
 }
 
-// ───────────── Commande /invites ─────────────
+// ───────────── Commande /rbks ─────────────
 
 export const welcomeModule: BotModule = {
   name: 'welcome',

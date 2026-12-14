@@ -133,7 +133,7 @@ export async function setSuggestionStatus(id: number, status: SuggestionStatus, 
 export async function publishSuggestionPanel() {
   const e = brandEmbed({
     title: '💡 Boîte à idées RBKS PVP',
-    description: 'Une idée pour améliorer le jeu ? Clique sur le bouton ci-dessous ou utilise `/suggestion`.\nLa communauté vote avec 👍 / 👎 et le staff répond directement sous chaque idée.',
+    description: 'Une idée pour améliorer le jeu ? Clique sur le bouton ci-dessous ou utilise `/rbks suggestion`.\nLa communauté vote avec 👍 / 👎 et le staff répond directement sous chaque idée.',
     timestamp: false,
   });
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(cid('sug', 'new')).setLabel('Proposer une idée').setEmoji('💡').setStyle(ButtonStyle.Primary));

@@ -82,7 +82,7 @@ export async function evaluate(userId: string): Promise<Challenge[]> {
       name: 'Comment la récupérer ?',
       value: link
         ? `Elle arrive automatiquement sur ton compte Roblox **${link.roblox_username}** : lance le jeu !`
-        : 'Relie ton compte Roblox avec `/rewards` pour la recevoir en jeu (elle reste débloquée en attendant).',
+        : 'Relie ton compte Roblox avec `/rbks recompenses` pour la recevoir en jeu (elle reste débloquée en attendant).',
     });
     await member.send({ embeds: [e] }).catch(() => undefined);
   }
@@ -91,7 +91,7 @@ export async function evaluate(userId: string): Promise<Challenge[]> {
 
 /** Les signalements de progression sont regroupés par membre (3 s) pour éviter les calculs inutiles. */
 export function scheduleEvaluate(userId: string): void {
-  debounce(`rewards:${userId}`, 3000, () => evaluate(userId), (e) => log.warn({ err: e }, 'Évaluation /rewards impossible'));
+  debounce(`rewards:${userId}`, 3000, () => evaluate(userId), (e) => log.warn({ err: e }, 'Évaluation /rbks recompenses impossible'));
 }
 
 // ───────────── Livraison en jeu (Open Cloud) ─────────────

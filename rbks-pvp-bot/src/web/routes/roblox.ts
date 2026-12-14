@@ -9,21 +9,21 @@ function result(res: Response, ok: boolean, title: string, message: string, stat
   res.status(status).render('roblox-result', { title, message, ok });
 }
 
-/** Pages publiques de la liaison Roblox (le joueur arrive ici depuis le bouton de /rewards). */
+/** Pages publiques de la liaison Roblox (le joueur arrive ici depuis le bouton de /rbks recompenses). */
 export function robloxRouter(): Router {
   const r = Router();
 
   r.get('/roblox/link', (req, res) => {
     if (!oauthConfigured()) return result(res, false, 'Liaison indisponible', 'La connexion Roblox n’est pas encore activée par le staff.', 503);
     const url = startAuthorization(String(req.query.t ?? ''));
-    if (!url) return result(res, false, 'Lien expiré', 'Ce lien a expiré ou a déjà servi. Retourne sur Discord et refais /rewards pour obtenir un nouveau lien.');
+    if (!url) return result(res, false, 'Lien expiré', 'Ce lien a expiré ou a déjà servi. Retourne sur Discord et refais /rbks recompenses pour obtenir un nouveau lien.');
     res.redirect(url);
   });
 
   r.get('/roblox/callback', async (req, res) => {
     const { code, state, error } = req.query as Record<string, string | undefined>;
-    if (error) return result(res, false, 'Connexion annulée', 'Tu as annulé la connexion Roblox. Tu peux recommencer depuis /rewards sur Discord.');
-    if (!code || !state) return result(res, false, 'Lien invalide', 'Paramètres manquants. Recommence depuis /rewards sur Discord.');
+    if (error) return result(res, false, 'Connexion annulée', 'Tu as annulé la connexion Roblox. Tu peux recommencer depuis /rbks recompenses sur Discord.');
+    if (!code || !state) return result(res, false, 'Lien invalide', 'Paramètres manquants. Recommence depuis /rbks recompenses sur Discord.');
     try {
       const { discordId, profile } = await finishAuthorization(state, code);
       const err = await completeLink(discordId, profile, 'connexion Roblox');

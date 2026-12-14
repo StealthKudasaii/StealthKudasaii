@@ -2,7 +2,7 @@
 <div class="card"><h2>📊 Vue d’ensemble</h2><div class="pre"><%= summary.replace(/\*\*/g, '') %></div></div>
 <div class="card">
   <h2>📋 Formulaires</h2>
-  <% if (!list.length) { %><div class="empty">Aucun formulaire. Crée le premier ci-dessous ou avec <code>/wlcreate</code>.</div><% } else { %>
+  <% if (!list.length) { %><div class="empty">Aucun formulaire. Crée le premier ci-dessous ou avec <code>/candidature creer</code>.</div><% } else { %>
   <div class="table-wrap"><table>
     <tr><th>Nom</th><th>Titre</th><th>Statut</th><th>Questions</th><th>Candidatures</th><th></th></tr>
     <% for (const f of list) { %>

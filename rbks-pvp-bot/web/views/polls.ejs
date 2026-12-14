@@ -30,7 +30,7 @@
     <label>Réponses (une par ligne : [emoji] Réponse | détails facultatifs — 2 à 20)</label>
     <textarea name="options" rows="5" required placeholder="⚡ Raiton rapide | Plus de vitesse, moins de dégâts&#10;💥 Raiton puissant | Plus de dégâts, recharge plus longue"></textarea>
     <label>Image (lien, facultatif)</label><input type="url" name="image_url" placeholder="https://…">
-    <div class="hint">Pour joindre directement un fichier image, utilise <code>/poll create</code> sur Discord (option « image »).</div>
+    <div class="hint">Pour joindre directement un fichier image, utilise <code>/publier sondage creer</code> sur Discord (option « image »).</div>
     <div class="grid grid-3">
       <div><label>Durée (ex. 30m, 2h, 3j — vide = manuelle)</label><input type="text" name="duration" maxlength="10"></div>
       <div><label>Salon</label><%- include('partials/channel-select', { name: 'channel', selected: null }) %></div>

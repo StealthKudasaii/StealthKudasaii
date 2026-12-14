@@ -22,17 +22,17 @@ Tout se gère depuis Discord (commandes slash, boutons, menus, fenêtres) ou dep
 
 | Domaine | Ce que fait le bot |
 |---|---|
-| **/setup** | Crée les rôles (hiérarchie Fondateur → Bots + 5 rôles de notification), les catégories, les salons et leurs permissions. **Idempotent** : reconnaît l’existant (même renommé), corrige les permissions manquantes sans écraser les tiennes, affiche un **aperçu avant d’appliquer**. `/setup cleanup` ne touche qu’aux éléments gérés par le bot, avec aperçu et confirmation. **Une fois le serveur installé, la structure est verrouillée** : `/setup` ne modifie plus rien sans `/setup deverrouiller`, et `/salon definir` branche une fonction du bot sur un salon existant sans toucher aux salons. |
+| **/admin setup** | Crée les rôles (hiérarchie Fondateur → Bots + 5 rôles de notification), les catégories, les salons et leurs permissions. **Idempotent** : reconnaît l’existant (même renommé), corrige les permissions manquantes sans écraser les tiennes, affiche un **aperçu avant d’appliquer**. `/admin setup nettoyer` ne touche qu’aux éléments gérés par le bot, avec aperçu et confirmation. **Une fois le serveur installé, la structure est verrouillée** : `/admin setup` ne modifie plus rien sans `/admin setup deverrouiller`, et `/admin salon definir` branche une fonction du bot sur un salon existant sans toucher aux salons. |
 | **Tickets** | Panneau avec bouton → choix du motif → formulaire → salon privé. Prise en charge, ajout de membres, notes internes invisibles du joueur, fermeture avec confirmation, **transcript HTML** archivé (logs + panel), suppression ou archivage du salon. Anti-spam : tickets ouverts max, délai entre ouvertures, limite globale. |
-| **Candidatures bêta** | `/wlcreate` ouvre un **assistant** : infos, salons, rôles, paramètres, questions (réponse courte/longue, choix unique/multiple, nombre, pseudo Roblox, obligatoire ou non, texte indicatif, plage). Découpage automatique en **étapes** au-delà de 5 questions. Examen par le staff avec Accepter / Refuser (motif) / En attente / Note / Consulter, attribution du rôle, MP, historique. Formulaires multiples et indépendants. |
+| **Candidatures bêta** | `/candidature creer` ouvre un **assistant** : infos, salons, rôles, paramètres, questions (réponse courte/longue, choix unique/multiple, nombre, pseudo Roblox, obligatoire ou non, texte indicatif, plage). Découpage automatique en **étapes** au-delà de 5 questions. Examen par le staff avec Accepter / Refuser (motif) / En attente / Note / Consulter, attribution du rôle, MP, historique. Formulaires multiples et indépendants. |
 | **Développement** | `#release` : une fiche par version (fonctionnalités, statut, date, progression). `#to-do` : une fiche par tâche avec boutons *En cours / En test / Terminé / Reporter*. **Roadmap** : un message par catégorie, mis à jour sur place. |
 | **Publications** | Patch notes (nouveautés, corrections, équilibrage, image, date), annonces, mises à jour, spoils, chacun dans son salon, avec mention facultative du rôle de notification. Modifiables après publication. |
 | **Communauté** | Suggestions avec vote 👍/👎 (1 vote par membre), fil de discussion, statut et réponse du staff. Rapports de bug avec plateforme et **captures/vidéos jointes**, prise en charge, statut, notes internes, historique. Sessions de test avec inscription, places, **liste d’attente** et promotion automatique, rappel avant la session. Sondages (anonymes ou publics, choix multiples, durée, résultats en direct). |
-| **MP groupés + clés d’accès** | `/massdm create` prépare un message privé pour tous les membres d’un rôle (ex. 🧪 Testeur), avec une **clé d’accès unique par membre** (`RBKS-XXXX-XXXX-XXXX`). Aperçu, envoi de test, confirmation, envoi progressif (anti-spam Discord), reprise automatique après redémarrage, relance des échecs, ajout des nouveaux membres du rôle sans changer les clés déjà données. Export des clés en **ModuleScript Roblox (.lua)**, CSV et JSON (Discord ou panel). Les membres retrouvent leur clé avec `/macle`. |
-| **Récompenses `/rewards`** | Les joueurs relient leur compte Roblox en collant une phrase dans la description de leur profil Roblox (**aucun nom de domaine nécessaire** ; connexion officielle Roblox OAuth possible plus tard avec un domaine HTTPS) et suivent leurs défis : invitations, bêta, sessions de test, bugs corrigés, suggestions retenues, boost, temps en vocal, messages, sondages, réactions aux annonces dans l’heure. Anti-abus (spam, vocal seul/sourd/AFK, une réaction par annonce). Récompenses livrées **en jeu** via Open Cloud (DataStore + notification des serveurs en ligne), script Roblox fourni (`deploy/roblox/RBKSRewards.server.lua`), défis et récompenses gérables depuis Discord avec `/rewardsconfig` (ajouter, modifier, activer, ordonner, supprimer) ou dans le panel. |
-| **Bienvenue & invitations** | Message de bienvenue personnalisable dans #bienvenue (et en MP si souhaité) indiquant **qui a invité** le nouveau membre. `/invites voir` et `/invites classement` : invitations comptées sans doublon (départs et retours gérés). |
+| **MP groupés + clés d’accès** | `/publier mp creer` prépare un message privé pour tous les membres d’un rôle (ex. 🧪 Testeur), avec une **clé d’accès unique par membre** (`RBKS-XXXX-XXXX-XXXX`). Aperçu, envoi de test, confirmation, envoi progressif (anti-spam Discord), reprise automatique après redémarrage, relance des échecs, ajout des nouveaux membres du rôle sans changer les clés déjà données. Export des clés en **ModuleScript Roblox (.lua)**, CSV et JSON (Discord ou panel). Les membres retrouvent leur clé avec `/rbks cle`. |
+| **Récompenses `/rbks recompenses`** | Les joueurs relient leur compte Roblox en collant une phrase dans la description de leur profil Roblox (**aucun nom de domaine nécessaire** ; connexion officielle Roblox OAuth possible plus tard avec un domaine HTTPS) et suivent leurs défis : invitations, bêta, sessions de test, bugs corrigés, suggestions retenues, boost, temps en vocal, messages, sondages, réactions aux annonces dans l’heure. Anti-abus (spam, vocal seul/sourd/AFK, une réaction par annonce). Récompenses livrées **en jeu** via Open Cloud (DataStore + notification des serveurs en ligne), script Roblox fourni (`deploy/roblox/RBKSRewards.server.lua`), défis et récompenses gérables depuis Discord avec `/admin recompenses config` (ajouter, modifier, activer, ordonner, supprimer) ou dans le panel. |
+| **Bienvenue & invitations** | Message de bienvenue personnalisable dans #bienvenue (et en MP si souhaité) indiquant **qui a invité** le nouveau membre. `/rbks invitations` et `/rbks classement` : invitations comptées sans doublon (départs et retours gérés). |
 | **Notifications** | Panneau où chaque membre choisit ses rôles de notification (annonces, mises à jour, patch notes, bêta, sessions). |
-| **Stats & logs** | `/stats` et tableau de bord. Logs configurables (arrivées/départs, sanctions lues dans le journal d’audit, tickets, candidatures, roadmap, tâches, publications, administration), en base et dans un salon staff. |
+| **Stats & logs** | `/admin stats` et tableau de bord. Logs configurables (arrivées/départs, sanctions lues dans le journal d’audit, tickets, candidatures, roadmap, tâches, publications, administration), en base et dans un salon staff. |
 | **Panel web** | Connexion Discord, tableau de bord, profil du bot (nom, avatar, statut, activité **appliqués via l’API Discord**), identité visuelle, salons, permissions par fonctionnalité, tickets, formulaires et candidatures, versions, tâches, roadmap, publications, suggestions, bugs, sessions, sondages, logs, sauvegardes. |
 
 ## Démarrage rapide
@@ -50,7 +50,7 @@ npm run build
 npm start
 ```
 
-Puis sur Discord : `/setup installer` → **Appliquer**. Le panel est sur l’adresse `PUBLIC_URL`.
+Puis sur Discord : `/admin setup installer` → **Appliquer**. Le panel est sur l’adresse `PUBLIC_URL`.
 
 En développement : `npm run dev` (rechargement automatique). Tests : `npm test`.
 
@@ -62,15 +62,17 @@ En développement : `npm run dev` (rechargement automatique). Tests : `npm test`
 
 Toutes les commandes vérifient les permissions **côté serveur**. `/help` n’affiche que ce que la personne peut utiliser.
 
-| Catégorie | Commandes |
-|---|---|
-| Général | `/help`, `/ping`, `/botinfo`, `/stats` |
-| Administration | `/setup installer`, `/setup cleanup`, `/setup panneaux`, `/setup verrouiller/deverrouiller`, `/salon definir/voir/reinitialiser`, `/permissions view/add/remove/reset` |
-| Support | `/ticket add/remove/claim/close/panel` |
-| Candidatures | `/wlcreate`, `/wledit`, `/wldelete`, `/wllist`, `/wlopen`, `/wlclose`, `/wlstats`, `/wlreview` |
-| Développement | `/release create/edit/status/list/delete/sync`, `/todo add/edit/status/list/remove`, `/roadmap view/add/edit/remove/status/progress/publish` |
-| Publications | `/patchnote create/edit`, `/announcement create/edit`, `/emojis`, `/massdm create/open/export/list/sessiontest` |
-| Communauté | `/suggestion`, `/bugreport`, `/bugs list/view`, `/testsession create/edit/list/cancel/panneau`, `/testeurs roles/presence/statut/nouveaux`, `/rappel`, `/poll create/end/resultats`, `/notifications`, `/macle`, `/invites voir/classement`, `/rewards`, `/rewardsconfig`, `/rewardsadmin voir/resync/delier` |
+Seulement **7 commandes** : tout le reste est en sous-commandes (tape `/session ` et Discord propose la suite).
+
+| Commande | Pour qui | Sous-commandes |
+|---|---|---|
+| `/help` | tout le monde | aide adaptée à tes accès |
+| `/rbks` | joueurs | `cle`, `recompenses`, `notifications`, `suggestion`, `bug`, `invitations`, `classement`, `info`, `ping` |
+| `/session` | staff | `creer`, `modifier`, `liste`, `annuler`, `rappel`, `mp`, `panneau`, `testeurs roles/presence/statut/nouveaux` |
+| `/candidature` | staff | `examiner`, `creer`, `modifier`, `ouvrir`, `fermer`, `liste`, `stats`, `supprimer` |
+| `/publier` | staff | `annonce creer/modifier`, `patchnote creer/modifier`, `sondage creer/terminer/resultats`, `mp creer/ouvrir/liste/exporter`, `emojis` |
+| `/dev` | équipe dev | `version creer/modifier/statut/liste/sync/supprimer`, `todo ajouter/modifier/statut/liste/retirer`, `roadmap voir/ajouter/modifier/statut/progression/publier/retirer`, `bugs liste/voir` |
+| `/admin` | admins | `stats`, `ticket fermer/prendre/ajouter/retirer/panneau`, `recompenses config/voir/resync/delier`, `salon definir/voir/reinitialiser`, `permissions voir/ajouter/retirer/reinitialiser`, `setup installer/panneaux/verrouiller/deverrouiller/nettoyer` |
 
 ## Architecture
 
@@ -82,12 +84,12 @@ Le bot et le panel tournent dans **le même processus** et partagent la même co
 rbks-pvp-bot/
 ├── src/
 │   ├── index.ts                 # démarrage, arrêt propre
-│   ├── config/                  # .env validé (zod), constantes, structure du serveur (/setup)
+│   ├── config/                  # .env validé (zod), constantes, structure du serveur (/admin setup)
 │   ├── core/                    # réglages, permissions, ressources gérées, dates, anti-abus, planificateur, sauvegardes
 │   ├── db/                      # connexion SQLite, migrations versionnées, données initiales
 │   ├── bot/                     # client, routage des interactions, réponses, embeds, panneaux, événements
 │   ├── modules/
-│   │   ├── setup/               # /setup (aperçu = application) et cleanup
+│   │   ├── setup/               # /admin setup (aperçu = application) et cleanup
 │   │   ├── tickets/             # tickets + transcripts
 │   │   ├── whitelist/           # formulaires, assistant, candidatures, examen
 │   │   ├── dev/                 # versions, tâches, roadmap
@@ -118,9 +120,9 @@ Détails (schéma de base, flux, sécurité) : [docs/ARCHITECTURE.md](docs/ARCHI
 | Intitulé d’une question : **45 caractères** max | Contrôlé à la saisie (Discord et panel), avec la description (100 caractères) pour les précisions. |
 | Choix : **25 options** max par liste | 25 choix max par question, 25 questions max par formulaire, 25 motifs de ticket. |
 | Message : **6 000 caractères** au total, champ : 1 024 | Textes tronqués proprement ; la réponse complète reste visible via « Consulter » et dans le panel. Roadmap : un message par catégorie. |
-| `/setup` ne peut pas avoir de sous-commandes **et** être lancé seul | `/setup installer` et `/setup cleanup`. Idem `/roadmap view`. |
-| Le bot ne peut pas donner une permission qu’il n’a pas | Il n’a pas Administrateur (sécurité) : `/setup` te demande d’activer Administrateur sur 👑 Fondateur à la main. |
-| Le bot ne gère pas les rôles au-dessus du sien | Voulu : place Fondateur, Co-Fondateur et Administrateur au-dessus du bot. `/setup` le signale. |
+| `/admin setup` ne peut pas avoir de sous-commandes **et** être lancé seul | `/admin setup installer` et `/admin setup nettoyer`. Idem `/dev roadmap voir`. |
+| Le bot ne peut pas donner une permission qu’il n’a pas | Il n’a pas Administrateur (sécurité) : `/admin setup` te demande d’activer Administrateur sur 👑 Fondateur à la main. |
+| Le bot ne gère pas les rôles au-dessus du sien | Voulu : place Fondateur, Co-Fondateur et Administrateur au-dessus du bot. `/admin setup` le signale. |
 | Nom du bot : **2 changements par heure** | Message clair dans le panel ; le surnom sur le serveur n’a pas cette limite. |
 | Les liens des pièces jointes expirent | Les captures de bug et images d’annonces sont ré-envoyées par le bot dans le message. |
 | Une interaction doit répondre en 3 s | Réponse différée pour les opérations longues, erreurs « interaction expirée » ignorées proprement. |
@@ -129,7 +131,7 @@ Détails (schéma de base, flux, sécurité) : [docs/ARCHITECTURE.md](docs/ARCHI
 
 - Secrets uniquement dans `.env` (jamais en base, jamais dans les logs : masquage automatique).
 - Le bot est invité **sans Administrateur** ; le rôle Fondateur n’est **jamais attribué automatiquement** et ne peut pas être choisi comme rôle d’acceptation.
-- Permissions **par fonctionnalité** (`/permissions` ou panel), vérifiées à chaque commande, bouton et page.
+- Permissions **par fonctionnalité** (`/admin permissions` ou panel), vérifiées à chaque commande, bouton et page.
 - Panel : OAuth2 avec paramètre `state`, scope `identify` uniquement, jeton Discord non conservé, session régénérée à la connexion, cookie `httpOnly`/`sameSite`/`secure` en HTTPS, **CSRF** sur chaque formulaire, en-têtes de sécurité (CSP), limitation de débit, **accès revérifié à chaque requête** à partir des rôles actuels.
 - Anti-abus : limites par membre, délais, verrous et transitions atomiques en base (une candidature ou un ticket ne peut pas être traité deux fois), index unique contre les candidatures en double.
 - Sauvegarde automatique quotidienne de la base (`data/backups`).

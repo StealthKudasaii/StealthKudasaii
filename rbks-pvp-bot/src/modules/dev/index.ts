@@ -43,7 +43,7 @@ import {
   syncVersion,
 } from './dev.service';
 
-// ───────────── Versions : /release ─────────────
+// ───────────── Versions : /dev version ─────────────
 
 export function versionModal(customId: string, v?: { version: string; name: string; description: string; features: string[]; target_date: number | null }) {
   const t = (id: string, style: TextInputStyle, required: boolean, max: number, value?: string, placeholder?: string) => {
@@ -139,7 +139,7 @@ const releaseCommand = new SlashCommandBuilder()
   .addSubcommand((s) => s.setName('delete').setDescription('Supprimer une version').addStringOption((o) => o.setName('version').setDescription('Version').setRequired(true).setAutocomplete(true)))
   .addSubcommand((s) => s.setName('sync').setDescription('Republier/mettre à jour tous les messages de version'));
 
-// ───────────── Tâches : /todo ─────────────
+// ───────────── Tâches : /dev todo ─────────────
 
 const priorityChoices = Object.entries(TASK_PRIORITY).map(([value, p]) => ({ name: `${p.emoji} ${p.label}`, value }));
 
@@ -189,7 +189,7 @@ async function todoAutocomplete(i: AutocompleteInteraction<'cached'>) {
   return i.respond(tasks.search(focused.value).map((t) => ({ name: truncate(`#${t.id} ${TASK_STATUS[t.status].emoji} ${t.title}`, 100), value: String(t.id) })));
 }
 
-// ───────────── Roadmap : /roadmap ─────────────
+// ───────────── Roadmap : /dev roadmap ─────────────
 
 const roadmapStatusChoices = statusOptions(ROADMAP_STATUS);
 const roadmapCommand = new SlashCommandBuilder()
@@ -293,7 +293,7 @@ export const devModule: BotModule = {
         if (sub === 'create') return openModal(i, versionModal(cid('ver', 'save', 'new', status, progress ?? '')));
         if (sub === 'list') {
           const list = versions.list();
-          const e = brandEmbed({ title: '🚀 Versions', description: list.length ? undefined : 'Aucune version. Crée-en une avec /release create.' });
+          const e = brandEmbed({ title: '🚀 Versions', description: list.length ? undefined : 'Aucune version. Crée-en une avec /dev version creer.' });
           for (const v of list.slice(0, 25)) {
             const st = VERSION_STATUS[v.status];
             e.addFields({ name: `${st.emoji} ${v.version} — ${v.name}`, value: `${st.label}${v.target_date ? ` • ${discordTs(v.target_date, 'D')}` : ''}${v.progress !== null ? ` • ${v.progress}%` : ''} • ${featuresOf(v).length} fonctionnalité(s)` });

@@ -25,7 +25,7 @@ interface PendingLink {
   verifier?: string;
 }
 
-/** Jeton (lien envoyé en privé dans /rewards) → membre Discord. Valable 10 minutes, usage unique. */
+/** Jeton (lien envoyé en privé dans /rbks recompenses) → membre Discord. Valable 10 minutes, usage unique. */
 const linkTokens = new Map<string, PendingLink>();
 /** state OAuth → demande en cours. */
 const pendingStates = new Map<string, PendingLink>();
@@ -75,7 +75,7 @@ export interface RobloxProfile {
 export async function finishAuthorization(state: string, code: string): Promise<{ discordId: string; profile: RobloxProfile }> {
   purge();
   const pending = pendingStates.get(state);
-  if (!pending) throw new Error('Lien expiré ou déjà utilisé : refais /rewards sur Discord.');
+  if (!pending) throw new Error('Lien expiré ou déjà utilisé : refais /rbks recompenses sur Discord.');
   pendingStates.delete(state);
   const tokenRes = await fetch(TOKEN_URL, {
     method: 'POST',

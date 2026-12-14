@@ -43,10 +43,10 @@ Ouvre le lien affiché. Il demande uniquement les permissions nécessaires, **sa
 
 ## 5. Placer le rôle du bot
 
-Discord donne au bot un rôle à son nom. Pour que `/setup` puisse créer et ordonner tous les rôles, ce rôle doit être **en haut de la liste** au premier lancement :
+Discord donne au bot un rôle à son nom. Pour que `/admin setup` puisse créer et ordonner tous les rôles, ce rôle doit être **en haut de la liste** au premier lancement :
 
 1. **Paramètres du serveur → Rôles** → fais glisser le rôle du bot tout en haut → enregistre.
-2. Lance `/setup installer` → vérifie l’aperçu → **Appliquer**.
+2. Lance `/admin setup installer` → vérifie l’aperçu → **Appliquer**.
 3. Ensuite, applique la hiérarchie de sécurité recommandée :
 
 ```
@@ -67,10 +67,10 @@ Discord donne au bot un rôle à son nom. Pour que `/setup` puisse créer et ord
 
 4. Attribue-toi le rôle **👑 Fondateur** manuellement (le bot ne l’attribue jamais).
 
-Relancer `/setup installer` plus tard est sans risque : rien n’est recréé en double, et les rôles au-dessus du bot sont simplement signalés.
+Relancer `/admin setup installer` plus tard est sans risque : rien n’est recréé en double, et les rôles au-dessus du bot sont simplement signalés.
 
 ## 6. Qui a accès à quoi ?
 
 - Le **propriétaire du serveur**, les membres ayant la permission **Administrateur** et les identifiants de `BOT_OWNER_IDS` ont accès à tout.
-- Pour les autres, chaque fonctionnalité (tickets, candidatures, roadmap, panel…) a ses rôles autorisés : `/permissions view` ou panel → **Rôles & permissions**. Les valeurs par défaut suivent la hiérarchie demandée (ex. Support → tickets, Développeur → tâches et roadmap).
+- Pour les autres, chaque fonctionnalité (tickets, candidatures, roadmap, panel…) a ses rôles autorisés : `/admin permissions voir` ou panel → **Rôles & permissions**. Les valeurs par défaut suivent la hiérarchie demandée (ex. Support → tickets, Développeur → tâches et roadmap).
 - Les commandes du staff restent visibles dans la liste Discord mais refusent l’accès aux non-autorisés. Pour les masquer aussi, utilise **Paramètres du serveur → Intégrations → ton bot**.

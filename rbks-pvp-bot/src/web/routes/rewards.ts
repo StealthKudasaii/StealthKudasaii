@@ -34,7 +34,7 @@ export function rewardsRouter(): Router {
 
   r.get('/rewards', (_req, res) => {
     res.render('rewards', {
-      title: 'Récompenses /rewards',
+      title: 'Récompenses',
       list: challenges.list(),
       metrics: METRICS,
       links: links.list().map((l) => ({ ...l, unlocked: unlocks.count(l.discord_id) })),
@@ -70,8 +70,8 @@ export function rewardsRouter(): Router {
         challenges.update(id, data);
         if (before.reward_id !== data.reward_id || before.enabled !== (data.enabled ? 1 : 0)) links.markDirty();
       } else challenges.create(data);
-      await audit({ type: 'admin', action: 'reward_challenge', actorId: req.member!.id, message: `Défi /rewards « ${data.title} » ${id ? 'modifié' : 'créé'}.` });
-      return 'Défi enregistré. Les membres qui l’ont déjà atteint le débloqueront à leur prochaine activité ou en ouvrant /rewards.';
+      await audit({ type: 'admin', action: 'reward_challenge', actorId: req.member!.id, message: `Défi « ${data.title} » ${id ? 'modifié' : 'créé'}.` });
+      return 'Défi enregistré. Les membres qui l’ont déjà atteint le débloqueront à leur prochaine activité ou en ouvrant /rbks recompenses.';
     }),
   );
 

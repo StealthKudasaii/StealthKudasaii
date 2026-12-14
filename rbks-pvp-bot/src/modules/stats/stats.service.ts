@@ -22,7 +22,7 @@ export interface ServerStats {
   polls: number;
 }
 
-/** Statistiques partagées entre /stats et le tableau de bord du panel. */
+/** Statistiques partagées entre /admin stats et le tableau de bord du panel. */
 export function serverStats(): ServerStats {
   const guild = tryGetGuild();
   const tester = roleId('tester');

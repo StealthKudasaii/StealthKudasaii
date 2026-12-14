@@ -134,7 +134,7 @@ export const challenges = {
   nextPosition(): number {
     return (db().prepare('SELECT COALESCE(MAX(position), 0) + 1 p FROM reward_challenges').get() as { p: number }).p;
   },
-  /** Déplace un défi d'un cran dans la liste affichée par /rewards. */
+  /** Déplace un défi d'un cran dans la liste affichée par /rbks recompenses. */
   move(id: number, delta: -1 | 1): void {
     const list = challenges.list();
     const idx = list.findIndex((c) => c.id === id);
@@ -234,14 +234,14 @@ export const activity = {
 
 /** Défis proposés à l'installation (titres, seuils et récompenses modifiables dans le panel). */
 export const DEFAULT_CHALLENGES: ChallengeInput[] = [
-  { title: 'Relier son compte Roblox', description: 'Connecte ton compte Roblox avec /rewards.', metric: 'linked', threshold: 1, reward_id: 'title_genin', reward_label: 'Titre « Genin »', emoji: '🔗', position: 1, enabled: true },
+  { title: 'Relier son compte Roblox', description: 'Connecte ton compte Roblox avec /rbks recompenses.', metric: 'linked', threshold: 1, reward_id: 'title_genin', reward_label: 'Titre « Genin »', emoji: '🔗', position: 1, enabled: true },
   { title: 'Inviter 1 ami', description: 'Invite un ami sur le serveur Discord.', metric: 'invites', threshold: 1, reward_id: 'ryo_500', reward_label: '500 Ryō', emoji: '📨', position: 2, enabled: true },
   { title: 'Inviter 5 amis', description: 'Ils doivent toujours être sur le serveur.', metric: 'invites', threshold: 5, reward_id: 'title_recruteur', reward_label: 'Titre « Recruteur »', emoji: '📨', position: 3, enabled: true },
   { title: 'Inviter 10 amis', description: 'Ils doivent toujours être sur le serveur.', metric: 'invites', threshold: 10, reward_id: 'cape_ombre', reward_label: 'Cape de l’Ombre', emoji: '🏅', position: 4, enabled: true },
   { title: 'Rejoindre la bêta', description: 'Avoir sa candidature bêta acceptée.', metric: 'beta', threshold: 1, reward_id: 'badge_testeur', reward_label: 'Badge « Testeur de la première heure »', emoji: '🧪', position: 5, enabled: true },
   { title: 'Participer à 3 sessions de test', description: 'Être inscrit à 3 sessions de test terminées.', metric: 'test_sessions', threshold: 3, reward_id: 'ryo_1000', reward_label: '1 000 Ryō', emoji: '🎮', position: 6, enabled: true },
-  { title: 'Faire corriger un bug', description: 'Signaler un bug (/bugreport) qui est ensuite corrigé.', metric: 'bugs_resolved', threshold: 1, reward_id: 'title_chasseur', reward_label: 'Titre « Chasseur de bugs »', emoji: '🐞', position: 7, enabled: true },
-  { title: 'Faire accepter une suggestion', description: 'Proposer une idée (/suggestion) retenue par l’équipe.', metric: 'suggestions_accepted', threshold: 1, reward_id: 'title_visionnaire', reward_label: 'Titre « Visionnaire »', emoji: '💡', position: 8, enabled: true },
+  { title: 'Faire corriger un bug', description: 'Signaler un bug (/rbks bug) qui est ensuite corrigé.', metric: 'bugs_resolved', threshold: 1, reward_id: 'title_chasseur', reward_label: 'Titre « Chasseur de bugs »', emoji: '🐞', position: 7, enabled: true },
+  { title: 'Faire accepter une suggestion', description: 'Proposer une idée (/rbks suggestion) retenue par l’équipe.', metric: 'suggestions_accepted', threshold: 1, reward_id: 'title_visionnaire', reward_label: 'Titre « Visionnaire »', emoji: '💡', position: 8, enabled: true },
   { title: 'Booster le serveur', description: 'Booster le serveur Discord avec Nitro.', metric: 'boost', threshold: 1, reward_id: 'aura_booster', reward_label: 'Aura exclusive Booster', emoji: '💎', position: 9, enabled: true },
   { title: 'Passer 10 h en vocal', description: 'Avec au moins une autre personne, sans être en sourdine.', metric: 'voice_minutes', threshold: 600, reward_id: 'emote_salut', reward_label: 'Emote « Salut shinobi »', emoji: '🎙️', position: 10, enabled: true },
   { title: 'Envoyer 500 messages', description: 'Le spam n’est pas compté.', metric: 'messages', threshold: 500, reward_id: 'ryo_750', reward_label: '750 Ryō', emoji: '💬', position: 11, enabled: true },

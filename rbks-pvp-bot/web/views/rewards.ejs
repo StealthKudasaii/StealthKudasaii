@@ -8,7 +8,7 @@
         <p><span class="badge ok">✅ Connexion officielle Roblox</span></p>
       <% } else { %>
         <p><span class="badge ok">✅ Active : phrase dans la description du profil</span></p>
-        <p class="muted">Rien à configurer. Dans <code>/rewards</code>, le joueur donne son nom Roblox, colle la phrase proposée dans la description de son profil Roblox (« À propos ») puis clique sur Vérifier. Le bot lit le profil public : aucun nom de domaine n’est nécessaire.</p>
+        <p class="muted">Rien à configurer. Dans <code>/rbks recompenses</code>, le joueur donne son nom Roblox, colle la phrase proposée dans la description de son profil Roblox (« À propos ») puis clique sur Vérifier. Le bot lit le profil public : aucun nom de domaine n’est nécessaire.</p>
         <details><summary class="muted">Plus tard, avec un nom de domaine HTTPS : connexion officielle Roblox</summary>
           <ol>
             <li>Le panel doit être accessible en <b>HTTPS</b> (<code>PUBLIC_URL</code>). <%= cfg.https ? '✅' : '❌ actuellement : ' + brandUrl %></li>
@@ -74,7 +74,7 @@
     <% } %>
   </table></div>
   <% } %>
-  <p class="hint">Pour délier un compte (si un joueur veut en relier un autre) : <code>/rewardsadmin delier</code> sur Discord.</p>
+  <p class="hint">Pour délier un compte (si un joueur veut en relier un autre) : <code>/admin recompenses delier</code> sur Discord.</p>
 </div>
 
 <div class="card">

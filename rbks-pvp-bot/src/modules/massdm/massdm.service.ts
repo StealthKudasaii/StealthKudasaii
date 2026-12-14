@@ -47,7 +47,7 @@ export function dmEmbed(c: Campaign, ctx: DmContext): EmbedBuilder {
     });
   }
   if (c.with_keys && ctx.key) {
-    e.addFields({ name: '🔑 Ta clé d’accès personnelle', value: `\`\`\`\n${ctx.key}\n\`\`\`Elle est **personnelle** : ne la partage avec personne. Retrouve-la à tout moment avec \`/macle\`.` });
+    e.addFields({ name: '🔑 Ta clé d’accès personnelle', value: `\`\`\`\n${ctx.key}\n\`\`\`Elle est **personnelle** : ne la partage avec personne. Retrouve-la à tout moment avec \`/rbks cle\`.` });
   }
   return e;
 }
@@ -183,7 +183,7 @@ export function exportLua(campaignId: number): string {
   ].join('\n');
 }
 
-/** Clés d'accès d'un membre (réponse privée de /macle) : uniquement celles qu'il a reçues par MP, une par session. */
+/** Clés d'accès d'un membre (réponse privée de /rbks cle) : uniquement celles qu'il a reçues par MP, une par session. */
 export function myKeysEmbed(userId: string): EmbedBuilder {
   const keys = recipients.sentKeysForUser(userId);
   if (!keys.length) {

@@ -68,21 +68,50 @@ function permissionsEmbed() {
 // ───────────── Aide ─────────────
 
 function helpPayload(i: ComponentInteraction | Parameters<NonNullable<BotModule['commands']>[number]['execute']>[0], category?: string) {
-  const cats = new Map<string, string[]>();
+  const cats = new Map<string, { usage: string; description: string }[]>();
   for (const c of allCommands()) {
     for (const h of c.help) {
       const feature = h.feature ?? c.feature;
       if (feature && !can(i.member, feature)) continue;
-      cats.set(c.category, [...(cats.get(c.category) ?? []), `\`${h.usage}\` — ${h.description}`]);
+      cats.set(c.category, [...(cats.get(c.category) ?? []), h]);
     }
   }
   const names = [...cats.keys()];
   const selected = category && cats.has(category) ? category : null;
   const e = brandEmbed({
     title: `📖 Aide — ${getSetting('brand.name')}`,
-    description: selected ? undefined : 'Voici les commandes auxquelles tu as accès. Choisis une catégorie pour le détail.',
+    description: selected
+      ? undefined
+      : 'Tout passe par quelques commandes : tape la commande puis un espace, Discord te propose la suite.\nChoisis une catégorie dans le menu pour le détail.',
   });
-  for (const name of selected ? [selected] : names) e.addFields({ name, value: truncate(cats.get(name)!.join('\n'), 1024) });
+  if (selected) {
+    // Détail : une ligne par sous-commande, réparti sur plusieurs champs si besoin (1 024 caractères max par champ).
+    let chunk: string[] = [];
+    let first = true;
+    const flush = () => {
+      if (!chunk.length) return;
+      e.addFields({ name: first ? selected : '\u200b', value: chunk.join('\n') });
+      first = false;
+      chunk = [];
+    };
+    for (const h of cats.get(selected)!) {
+      const line = truncate(`\`${h.usage}\` — ${h.description}`, 300);
+      if ([...chunk, line].join('\n').length > 1024) flush();
+      chunk.push(line);
+    }
+    flush();
+  } else {
+    // Vue d'ensemble : la commande et ses sous-commandes, en une ligne par catégorie.
+    for (const name of names) {
+      const byCmd = new Map<string, string[]>();
+      for (const h of cats.get(name)!) {
+        const [cmd, ...rest] = h.usage.split(' ');
+        byCmd.set(cmd, [...(byCmd.get(cmd) ?? []), rest.join(' ')].filter(Boolean));
+      }
+      const value = [...byCmd].map(([cmd, subs]) => `**${cmd}**${subs.length ? ` : ${subs.join(' · ')}` : ''}`).join('\n');
+      e.addFields({ name, value: truncate(value, 1024) });
+    }
+  }
   const select = new StringSelectMenuBuilder()
     .setCustomId(cid('help', 'cat'))
     .setPlaceholder('Filtrer par catégorie…')

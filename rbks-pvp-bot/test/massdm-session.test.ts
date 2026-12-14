@@ -5,7 +5,7 @@ import { freshDb } from './helpers';
 import { db } from '../src/db';
 import { __setClientForTests } from '../src/bot/client';
 import { commandsJson } from '../src/bot';
-import { getCommand } from '../src/bot/registry';
+import { sourceCommands } from '../src/bot/registry';
 import { embedLength } from '../src/bot/ui/embeds';
 import { sessions } from '../src/modules/community/testsessions';
 import { campaigns, recipients, KEY_RE } from '../src/modules/massdm/massdm.repo';
@@ -117,7 +117,7 @@ test('/massdm open et /massdm list affichent le lot de session', async () => {
       editReply: async (p: any) => (payload = p),
       reply: async (p: any) => (payload = p),
     };
-    await getCommand('massdm')!.execute(i);
+    await sourceCommands().get('massdm')!.execute(i);
     return payload;
   };
   const open = await run('open');

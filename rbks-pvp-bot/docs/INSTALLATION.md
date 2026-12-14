@@ -13,7 +13,7 @@
 3. Au premier lancement, il installe les dépendances puis crée `.env` et l’ouvre dans le Bloc-notes : remplis `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et `GUILD_ID` (voir le tableau du §2), enregistre, puis relance le `.bat`.
 4. Le bot démarre. Laisse la fenêtre ouverte : la fermer arrête le bot. En cas d’arrêt inattendu, il redémarre tout seul au bout de 15 secondes ; en cas d’erreur de configuration (token invalide, intents…), il affiche le problème et attend.
 
-Il reste à inviter le bot (§3) et à lancer `/setup installer` (§5). Les sections suivantes décrivent la méthode manuelle.
+Il reste à inviter le bot (§3) et à lancer `/admin setup installer` (§5). Les sections suivantes décrivent la méthode manuelle.
 
 ## 1. Installer les dépendances
 
@@ -73,15 +73,15 @@ En développement, `npm run dev` relance le bot à chaque modification du code.
 
 Sur Discord :
 
-1. `/setup installer` → lis l’aperçu (rôles, salons, permissions) → **Appliquer**.
+1. `/admin setup installer` → lis l’aperçu (rôles, salons, permissions) → **Appliquer**.
 2. Suis les « Étapes suivantes » affichées : Administrateur sur 👑 Fondateur, ordre des rôles, rôle Fondateur pour toi.
 3. Les panneaux (règlement, notifications, tickets, suggestions, bugs, roadmap) sont publiés automatiquement.
 
 ## 6. Premiers pas
 
-- **Candidatures bêta** : `/wlcreate` → remplis les infos → bouton **Modèle bêta** (ou ajoute tes questions) → **Salons & rôles** (choisis le salon de publication) → **Publier**.
-- **Roadmap** : `/roadmap add` ou panel → Roadmap.
-- **Versions** : `/release create`. **Tâches** : `/todo add`.
+- **Candidatures bêta** : `/candidature creer` → remplis les infos → bouton **Modèle bêta** (ou ajoute tes questions) → **Salons & rôles** (choisis le salon de publication) → **Publier**.
+- **Roadmap** : `/dev roadmap ajouter` ou panel → Roadmap.
+- **Versions** : `/dev version creer`. **Tâches** : `/dev todo ajouter`.
 - **Panel** : ouvre <http://localhost:3000> → Se connecter avec Discord.
 
 ## Commandes utiles

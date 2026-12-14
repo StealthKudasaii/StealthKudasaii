@@ -1,6 +1,7 @@
 import { Events } from 'discord.js';
 import { createClient } from './client';
-import { registerModules, allCommands } from './registry';
+import { registerModules, allCommands, publishCommands, sourceCommands } from './registry';
+import { buildHubs } from './hubs';
 import { attachInteractionHandler } from './interactions';
 import { attachEvents } from './events';
 import { env } from '../config/env';
@@ -53,6 +54,7 @@ let registered = false;
 export function ensureModulesRegistered(): void {
   if (registered) return;
   registerModules(MODULES);
+  publishCommands(buildHubs(sourceCommands()));
   registered = true;
 }
 

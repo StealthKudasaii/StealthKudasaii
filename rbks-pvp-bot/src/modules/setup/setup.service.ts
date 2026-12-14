@@ -24,7 +24,7 @@ import { childLogger } from '../../core/logger';
 import { db } from '../../db';
 
 const log = childLogger('setup');
-const REASON = 'RBKS PVP — /setup';
+const REASON = 'RBKS PVP — /admin setup';
 
 /** Nom lisible d'une permission (pour les récapitulatifs). */
 const PERM_NAMES = new Map<bigint, string>(Object.entries(PermissionFlagsBits).map(([k, v]) => [v, k]));

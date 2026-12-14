@@ -103,7 +103,7 @@ export async function publishPublication(id: number, upload?: { url: string; nam
   }
   const target = channelId(k.channel as ChannelKey);
   const ch = await fetchTextChannel(target);
-  if (!ch) throw new Error(`Salon ${k.label.toLowerCase()} non configuré (/setup installer ou panel → Réglages).`);
+  if (!ch) throw new Error(`Salon ${k.label.toLowerCase()} non configuré (/admin setup installer ou panel → Réglages).`);
   const role = p.ping ? notificationRoleId(k.notif) : null;
   const msg = await ch.send({ content: role ? `<@&${role}>` : undefined, embeds: [embed], files: upload ? [{ attachment: upload.url, name: upload.name }] : [], allowedMentions: { roles: role ? [role] : [] } });
   // L'image envoyée en pièce jointe est servie par Discord ; on mémorise son URL pour les modifications.
