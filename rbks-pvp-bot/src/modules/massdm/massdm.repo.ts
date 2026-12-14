@@ -50,6 +50,42 @@ export function generateKey(): string {
   return `RBKS-${groups.join('-')}`;
 }
 
+/** Nouvelle clé jamais utilisée (ni dans un lot, ni pour une session). */
+export function newUniqueKey(): string {
+  for (let i = 0; i < 10; i++) {
+    const k = generateKey();
+    if (!db().prepare('SELECT 1 FROM dm_recipients WHERE access_key = ?').get(k) && !db().prepare('SELECT 1 FROM session_keys WHERE access_key = ?').get(k)) return k;
+  }
+  throw new Error('Génération de clé impossible');
+}
+
+export interface SessionKey {
+  session_id: number;
+  user_id: string;
+  access_key: string;
+  created_at: number;
+}
+
+/** Clés de session : une par personne et par session, créée la première fois qu'on en a besoin, puis toujours la même. */
+export const sessionKeys = {
+  get(sessionId: number, userId: string): SessionKey | undefined {
+    return db().prepare('SELECT * FROM session_keys WHERE session_id = ? AND user_id = ?').get(sessionId, userId) as SessionKey | undefined;
+  },
+  getOrCreate(sessionId: number, userId: string): string {
+    const existing = sessionKeys.get(sessionId, userId);
+    if (existing) return existing.access_key;
+    const key = newUniqueKey();
+    db().prepare('INSERT INTO session_keys (session_id, user_id, access_key, created_at) VALUES (?, ?, ?, ?)').run(sessionId, userId, key, Date.now());
+    return key;
+  },
+  forSession(sessionId: number): SessionKey[] {
+    return db().prepare('SELECT * FROM session_keys WHERE session_id = ? ORDER BY created_at, user_id').all(sessionId) as SessionKey[];
+  },
+  forUser(userId: string): SessionKey[] {
+    return db().prepare('SELECT * FROM session_keys WHERE user_id = ? ORDER BY created_at DESC').all(userId) as SessionKey[];
+  },
+};
+
 export const KEY_RE = /^RBKS-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 
 export const campaigns = {
@@ -123,18 +159,8 @@ export const recipients = {
     db().transaction(() => {
       for (const m of members) {
         if (existing.has(m.id)) continue;
-        let key: string | null = null;
-        if (campaign.with_keys) {
-          // Collision quasi impossible, mais l'index unique la refuserait : on retente.
-          for (let i = 0; i < 5; i++) {
-            const k = generateKey();
-            if (!db().prepare('SELECT 1 FROM dm_recipients WHERE access_key = ?').get(k)) {
-              key = k;
-              break;
-            }
-          }
-          if (!key) throw new Error('Génération de clé impossible');
-        }
+        // Lot de session : la clé de la personne pour cette session (identique dans tous les lots de la session).
+        const key = !campaign.with_keys ? null : campaign.session_id ? sessionKeys.getOrCreate(campaign.session_id, m.id) : newUniqueKey();
         insert.run(campaign.id, m.id, m.tag, key, Date.now());
         added++;
       }
@@ -150,10 +176,37 @@ export const recipients = {
   retryFailed(campaignId: number): number {
     return db().prepare("UPDATE dm_recipients SET status = 'pending', error = NULL WHERE campaign_id = ? AND status = 'failed'").run(campaignId).changes;
   },
+  /**
+   * Clés réellement reçues par un membre (MP envoyé), une par session de test (ou par lot hors session),
+   * la plus récente d'abord.
+   */
+  sentKeysForUser(userId: string): { access_key: string; session_id: number | null; campaign_name: string; campaign_title: string; sent_at: number }[] {
+    return db()
+      .prepare(
+        `SELECT r.access_key, c.session_id, c.name campaign_name, c.title campaign_title, MAX(r.sent_at) sent_at
+         FROM dm_recipients r JOIN dm_campaigns c ON c.id = r.campaign_id
+         WHERE r.user_id = ? AND r.status = 'sent' AND r.access_key IS NOT NULL
+         GROUP BY COALESCE('s' || c.session_id, 'c' || c.id) ORDER BY sent_at DESC`,
+      )
+      .all(userId) as { access_key: string; session_id: number | null; campaign_name: string; campaign_title: string; sent_at: number }[];
+  },
+  /** Destinataires avec clé de tous les lots d'une session (une ligne par personne, « reçu » si au moins un MP est parti). */
+  sessionKeyRows(sessionId: number): Recipient[] {
+    return db()
+      .prepare(
+        `SELECT r.campaign_id, r.user_id, MAX(r.user_tag) user_tag, r.access_key,
+                CASE WHEN SUM(r.status = 'sent') > 0 THEN 'sent' WHEN SUM(r.status = 'pending') > 0 THEN 'pending' ELSE 'failed' END status,
+                MAX(r.error) error, MAX(r.sent_at) sent_at, MIN(r.created_at) created_at
+         FROM dm_recipients r JOIN dm_campaigns c ON c.id = r.campaign_id
+         WHERE c.session_id = ? AND r.access_key IS NOT NULL GROUP BY r.user_id ORDER BY MIN(r.created_at), r.user_id`,
+      )
+      .all(sessionId) as Recipient[];
+  },
+  /** Clés des lots hors session (les clés de session sont dans sessionKeys). */
   keysForUser(userId: string): (Recipient & { campaign_name: string; campaign_title: string })[] {
     return db()
       .prepare(
-        'SELECT r.*, c.name campaign_name, c.title campaign_title FROM dm_recipients r JOIN dm_campaigns c ON c.id = r.campaign_id WHERE r.user_id = ? AND r.access_key IS NOT NULL ORDER BY r.created_at DESC',
+        'SELECT r.*, c.name campaign_name, c.title campaign_title FROM dm_recipients r JOIN dm_campaigns c ON c.id = r.campaign_id WHERE r.user_id = ? AND r.access_key IS NOT NULL AND c.session_id IS NULL ORDER BY r.created_at DESC',
       )
       .all(userId) as (Recipient & { campaign_name: string; campaign_title: string })[];
   },

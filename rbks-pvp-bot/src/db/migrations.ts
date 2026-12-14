@@ -509,4 +509,26 @@ CREATE TABLE session_attendance (
 ALTER TABLE test_sessions ADD COLUMN priority_new INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    id: 9,
+    name: 'session_keys',
+    sql: `
+-- Une clé d'accès par personne et par session de test (la même dans tous les envois de cette session).
+CREATE TABLE session_keys (
+  session_id INTEGER NOT NULL REFERENCES test_sessions(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  access_key TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (session_id, user_id)
+);
+-- Plusieurs envois d'une même session réutilisent la clé de la session : unicité par lot.
+DROP INDEX IF EXISTS idx_dm_recipients_key;
+CREATE UNIQUE INDEX idx_dm_recipients_key ON dm_recipients(campaign_id, access_key) WHERE access_key IS NOT NULL;
+-- Reprise des clés déjà envoyées pour des sessions (la première reçue est conservée).
+INSERT OR IGNORE INTO session_keys (session_id, user_id, access_key, created_at)
+  SELECT c.session_id, r.user_id, r.access_key, r.created_at FROM dm_recipients r JOIN dm_campaigns c ON c.id = r.campaign_id
+  JOIN test_sessions s ON s.id = c.session_id
+  WHERE r.access_key IS NOT NULL ORDER BY r.created_at;
+`,
+  },
 ];

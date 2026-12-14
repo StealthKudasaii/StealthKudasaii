@@ -6,7 +6,7 @@ import { getSetting } from '../../core/settings';
 import { sanitizeMentions, truncate } from '../../core/text';
 import { childLogger } from '../../core/logger';
 import { audit } from '../audit/audit';
-import { discordTs, formatDuration } from '../../core/time';
+import { discordTs, formatDate as formatDateShort, formatDuration } from '../../core/time';
 import { sessions } from '../community/testsessions';
 import { isSessionTarget, renderSessionVars, sessionRecipients } from './session';
 import { campaigns, recipients, type Campaign, type CampaignCounts } from './massdm.repo';
@@ -144,8 +144,9 @@ export function resumeCampaigns(): void {
 // ───────────── Exports pour le jeu Roblox ─────────────
 
 function rows(campaignId: number) {
-  return recipients
-    .list(campaignId)
+  // Lot de session : toutes les clés de la session (tous ses lots), une par personne.
+  const c = campaigns.get(campaignId);
+  return (c?.session_id ? recipients.sessionKeyRows(c.session_id) : recipients.list(campaignId))
     .filter((r) => r.access_key)
     .map((r) => ({ key: r.access_key!, discordId: r.user_id, discordTag: r.user_tag ?? '', roblox: recipients.robloxOf(r.user_id) ?? '', status: r.status }));
 }
@@ -182,13 +183,17 @@ export function exportLua(campaignId: number): string {
   ].join('\n');
 }
 
-/** Clés d'accès d'un membre (réponse privée de /macle et du bouton « Ma clé d'accès »). */
+/** Clés d'accès d'un membre (réponse privée de /macle) : uniquement celles qu'il a reçues par MP, une par session. */
 export function myKeysEmbed(userId: string): EmbedBuilder {
-  const keys = recipients.keysForUser(userId);
+  const keys = recipients.sentKeysForUser(userId);
   if (!keys.length) {
-    return brandEmbed({ title: '🔑 Ta clé d’accès', description: 'Tu n’as pas encore de clé d’accès. Elles sont envoyées aux testeurs acceptés et aux participants des sessions de test.', timestamp: false });
+    return brandEmbed({ title: '🔑 Ta clé d’accès', description: 'Tu n’as pas encore reçu de clé d’accès. Les clés sont envoyées en message privé par le staff aux participants des sessions de test.', timestamp: false });
   }
-  const e = brandEmbed({ title: '🔑 Tes clés d’accès', description: 'Elles sont **personnelles** : ne les partage avec personne.', timestamp: false });
-  for (const k of keys.slice(0, 10)) e.addFields({ name: truncate(k.campaign_title || k.campaign_name, 256), value: `\`\`\`\n${k.access_key}\n\`\`\`` });
+  const e = brandEmbed({ title: '🔑 Tes clés d’accès', description: 'Chaque clé est **personnelle** et valable pour **une session** : ne la partage avec personne.', timestamp: false });
+  for (const k of keys.slice(0, 10)) {
+    const s = k.session_id ? sessions.get(k.session_id) : undefined;
+    const name = s ? `🎮 ${s.name} — ${formatDateShort(s.starts_at)}` : k.session_id ? '🎮 Session supprimée' : k.campaign_title || k.campaign_name;
+    e.addFields({ name: truncate(name, 256), value: `\`\`\`\n${k.access_key}\n\`\`\`` });
+  }
   return e;
 }

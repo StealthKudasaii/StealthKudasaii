@@ -263,7 +263,7 @@ export const massdmModule: BotModule = {
                 .setDescription('À qui envoyer (par défaut : ceux qui ont confirmé leur présence)')
                 .addChoices(...Object.entries(SESSION_TARGETS).map(([value, t]) => ({ name: t.label, value }))),
             )
-            .addBooleanOption((o) => o.setName('cles').setDescription('Donner une clé d’accès unique à chaque participant (par défaut : non)'))
+            .addBooleanOption((o) => o.setName('cles').setDescription('Clé d’accès pour cette session, une par personne (par défaut : oui)'))
             .addStringOption((o) => o.setName('nom').setDescription('Nom du lot (par défaut : nom de la session)').setMaxLength(40)),
         ),
       feature: 'massdm.manage',
@@ -295,7 +295,7 @@ export const massdmModule: BotModule = {
           const id = campaigns.create({
             name: askedName || campaigns.uniqueName(session.name),
             roleId: null,
-            withKeys: i.options.getBoolean('cles') ?? false,
+            withKeys: i.options.getBoolean('cles') ?? true,
             createdBy: i.user.id,
             sessionId: session.id,
             sessionTarget: target,

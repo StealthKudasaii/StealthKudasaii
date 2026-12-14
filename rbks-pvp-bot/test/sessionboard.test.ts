@@ -8,7 +8,7 @@ import { embedLength } from '../src/bot/ui/embeds';
 import { createSession, onSessionsChanged, sessionBoardChannelId, sessions } from '../src/modules/community/testsessions';
 import { boardPayload, __testing } from '../src/modules/community/sessionboard';
 import { campaigns, recipients } from '../src/modules/massdm/massdm.repo';
-import { myKeysEmbed } from '../src/modules/massdm/massdm.service';
+import { exportCsv, myKeysEmbed } from '../src/modules/massdm/massdm.service';
 
 const BOARD = '800000000000000001';
 beforeEach(() => {
@@ -72,11 +72,28 @@ test('réponse privée : boutons selon la situation du joueur', () => {
   p.embeds.forEach(json);
 });
 
-test('bouton « Ma clé d’accès »', () => {
-  assert.match(myKeysEmbed('u1').data.description!, /pas encore de clé/);
-  const c = campaigns.create({ name: 'beta', roleId: '1', withKeys: true, createdBy: 's' });
-  campaigns.setMessage(c, 'Accès bêta', 'm');
-  recipients.addMissing(campaigns.get(c)!, [{ id: 'u1', tag: 'u1' }]);
+test('clés : une par personne et par session, visibles seulement une fois envoyées', () => {
+  assert.match(myKeysEmbed('u1').data.description!, /pas encore reçu de clé/);
+  const mk = (name: string) => sessions.create({ name, description: '', starts_at: Date.now() + 864e5, duration_minutes: 60, slots: 5, role_id: null, channel_id: '1', created_by: 's' });
+  const s1 = mk('Session A');
+  const s2 = mk('Session B');
+  const lot = (name: string, sessionId: number) => campaigns.get(campaigns.create({ name, roleId: null, withKeys: true, createdBy: 's', sessionId, sessionTarget: 'inscrits' }))!;
+  const a1 = lot('a1', s1);
+  const a2 = lot('a2', s1);
+  const b1 = lot('b1', s2);
+  for (const c of [a1, a2, b1]) recipients.addMissing(c, [{ id: 'u1', tag: 'u1' }, { id: 'u2', tag: 'u2' }]);
+  const key = (c: number, u: string) => recipients.list(c).find((r) => r.user_id === u)!.access_key!;
+  assert.equal(key(a1.id, 'u1'), key(a2.id, 'u1'), 'même session → même clé');
+  assert.notEqual(key(a1.id, 'u1'), key(b1.id, 'u1'), 'autre session → autre clé');
+  assert.notEqual(key(a1.id, 'u1'), key(a1.id, 'u2'), 'une clé par personne');
+  // Rien n'est envoyé : /macle ne montre rien.
+  assert.match(myKeysEmbed('u1').data.description!, /pas encore reçu de clé/);
+  recipients.markSent(a1.id, 'u1');
+  recipients.markSent(a2.id, 'u1');
   const e = myKeysEmbed('u1');
-  assert.ok(e.data.fields![0].value.includes(recipients.list(c)[0].access_key!));
+  assert.equal(e.data.fields!.length, 1, 'une seule clé pour la session A, même reçue deux fois');
+  assert.ok(e.data.fields![0].name.includes('Session A'));
+  assert.ok(e.data.fields![0].value.includes(key(a1.id, 'u1')));
+  // Export Roblox d'un lot de session : toutes les clés de la session, une par personne.
+  assert.equal(exportCsv(a2.id).trim().split('\n').length, 3);
 });

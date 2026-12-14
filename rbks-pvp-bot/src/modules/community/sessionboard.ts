@@ -19,11 +19,12 @@ import { discordTs, formatDate, formatDuration } from '../../core/time';
 import { truncate } from '../../core/text';
 import { childLogger } from '../../core/logger';
 import { myKeysEmbed } from '../massdm/massdm.service';
+import { recipients } from '../massdm/massdm.repo';
 import { onSessionsChanged, refreshSession, sessionBoardChannelId, setBoardPublisher, sessionPayload, sessions, toggle, type TestSession } from './testsessions';
 
 /**
  * Panneau permanent des sessions de test : un seul message, toujours à jour, dans le salon dédié.
- * Inscription, désinscription, confirmation, clé d'accès et notifications se font depuis ce message (réponses privées),
+ * Inscription, désinscription, confirmation et notifications se font depuis ce message (réponses privées),
  * sans publier d'autres messages dans les salons.
  */
 
@@ -70,7 +71,7 @@ export function boardPayload() {
   const header = brandEmbed({
     title: '🎮 Sessions de test RBKS PVP',
     description: list.length
-      ? `**${list.length}** session(s) prévue(s).\n\n📝 **S’inscrire / se désinscrire** : choisis la session dans le menu ci-dessous.\n🔑 **Ma clé d’accès** : retrouve ta clé personnelle en privé.\n🔔 **Être prévenu** : reçois une notification à chaque nouvelle session.`
+      ? `**${list.length}** session(s) prévue(s).\n\n📝 **S’inscrire / se désinscrire** : choisis la session dans le menu ci-dessous.\n🔔 **Être prévenu** : reçois une notification à chaque nouvelle session.`
       : `**Aucune session de test n’est prévue pour le moment.**\n\nClique sur 🔔 **Être prévenu** pour recevoir une notification dès qu’une session est annoncée.`,
   }).setFooter({ text: 'Mis à jour automatiquement' });
   const embeds: EmbedBuilder[] = [header, ...list.slice(0, MAX_SESSION_EMBEDS).map(sessionEmbed)];
@@ -93,7 +94,6 @@ export function boardPayload() {
   }
   rows.push(
     new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(cid(P, 'key')).setLabel('Ma clé d’accès').setEmoji('🔑').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId(cid(P, 'mine')).setLabel('Mes inscriptions').setEmoji('📋').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId(cid(P, 'notif')).setLabel('Être prévenu').setEmoji('🔔').setStyle(ButtonStyle.Secondary),
     ),
@@ -144,16 +144,17 @@ async function show(i: ComponentInteraction, payload: { embeds: EmbedBuilder[]; 
 async function handle(i: ComponentInteraction, action: string, args: string[]) {
   if (!rateLimit(`tsb:${i.user.id}`, 8, 15_000)) return fail(i, 'Doucement ! Réessaie dans quelques secondes.');
   switch (action) {
-    case 'key':
+    case 'key': // ancien bouton (retiré du panneau)
       return ephemeral(i, myKeysEmbed(i.user.id));
     case 'mine': {
       const mine = visibleSessions()
         .map((s) => ({ s, p: sessions.participant(s.id, i.user.id) }))
         .filter((x) => x.p);
+      const keys = new Map(recipients.sentKeysForUser(i.user.id).filter((k) => k.session_id).map((k) => [k.session_id, k.access_key]));
       const e = brandEmbed({
         title: '📋 Mes sessions de test',
         description: mine.length
-          ? mine.map(({ s, p }) => `🎮 **${s.name}** — ${discordTs(s.starts_at, 'F')}\n> ${p!.status === 'waitlist' ? '⏳ liste d’attente' : p!.confirmed_at ? '✅ présence confirmée' : '📝 inscrit(e)'}`).join('\n\n')
+          ? mine.map(({ s, p }) => `🎮 **${s.name}** — ${discordTs(s.starts_at, 'F')}\n> ${p!.status === 'waitlist' ? '⏳ liste d’attente' : p!.confirmed_at ? '✅ présence confirmée' : '📝 inscrit(e)'}${keys.has(s.id) ? `\n> 🔑 Ta clé pour cette session : \`${keys.get(s.id)}\`` : ''}`).join('\n\n')
           : 'Tu n’es inscrit(e) à aucune session à venir. Choisis une session dans le menu du panneau pour t’inscrire.',
         timestamp: false,
       });
