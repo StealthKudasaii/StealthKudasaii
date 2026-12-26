@@ -108,3 +108,51 @@ export function packMessages(embeds: EmbedBuilder[]): EmbedBuilder[][] {
   if (cur.length) out.push(cur);
   return out;
 }
+
+export interface ParsedPatchnote {
+  title: string;
+  intro: string;
+  parts: { title: string; content: string }[];
+}
+
+/**
+ * Patch note écrit dans un fichier texte :
+ *   # Titre            (première ligne)
+ *   texte d'intro…
+ *   ## Nom de la partie
+ *   contenu… (### Sous-titre → ligne en gras)
+ */
+export function parsePatchnoteText(text: string): ParsedPatchnote {
+  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  let title = '';
+  const intro: string[] = [];
+  const out: { title: string; lines: string[] }[] = [];
+  for (const line of lines) {
+    const h2 = /^##(?!#)\s*(.+?)\s*$/.exec(line);
+    const h1 = /^#(?!#)\s*(.+?)\s*$/.exec(line);
+    const h3 = /^###\s*(.+?)\s*$/.exec(line);
+    if (h2) out.push({ title: h2[1], lines: [] });
+    else if (h1 && !title && !out.length) title = h1[1];
+    else if (!title && !out.length && line.trim() && !intro.length) title = line.trim();
+    else {
+      const l = h3 ? `**${h3[1]}**` : line;
+      (out.length ? out[out.length - 1].lines : intro).push(l);
+    }
+  }
+  const clean = (l: string[]) => l.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { title, intro: clean(intro), parts: out.map((p) => ({ title: p.title, content: clean(p.lines) })) };
+}
+
+/** Problèmes bloquants d'un patch note importé (limites de Discord et de l'éditeur). */
+export function checkParsedPatchnote(p: ParsedPatchnote): string | null {
+  if (!p.title) return 'Le fichier doit commencer par le titre (ligne « # Titre »).';
+  if (p.title.length > 150) return 'Titre trop long (150 caractères maximum).';
+  if (p.intro.length > 4000) return 'Intro trop longue (4 000 caractères maximum) : découpe-la avec une partie « ## … ».';
+  if (!p.parts.length) return 'Aucune partie : chaque partie commence par une ligne « ## Nom de la partie ».';
+  if (p.parts.length > MAX_PARTS) return `${p.parts.length} parties : ${MAX_PARTS} maximum.`;
+  for (const x of p.parts) {
+    if (x.title.length > 200) return `Nom de partie trop long : « ${x.title.slice(0, 60)}… » (200 caractères maximum).`;
+    if (x.content.length > PART_CONTENT_MAX) return `La partie « ${x.title} » fait ${x.content.length} caractères (${PART_CONTENT_MAX} maximum) : coupe-la en deux parties « ## ».`;
+  }
+  return null;
+}

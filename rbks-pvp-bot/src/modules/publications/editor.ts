@@ -20,7 +20,7 @@ import { parseDate } from '../../core/time';
 import { isHttpUrl, splitLines, truncate } from '../../core/text';
 import { audit } from '../audit/audit';
 import { pendingUploads, publicationMessages, publications, publishPublication, stashUpload, type Publication } from './index';
-import { MAX_PARTS, PART_CONTENT_MAX, parts, type PublicationPart } from './parts';
+import { MAX_PARTS, PART_CONTENT_MAX, checkParsedPatchnote, parsePatchnoteText, parts, type ParsedPatchnote, type PublicationPart } from './parts';
 
 /**
  * Éditeur de patch notes en plusieurs parties nommées, depuis Discord (réponses privées) :
@@ -271,6 +271,7 @@ export const patchnoteModule: BotModule = {
             .setDescription('Nouveau patch note (titre, intro, puis autant de parties que tu veux)')
             .addStringOption((o) => o.setName('version').setDescription('Numéro de version (ex. V0.2.1)').setRequired(true).setMaxLength(20))
             .addAttachmentOption((o) => o.setName('image').setDescription('Image facultative'))
+            .addAttachmentOption((o) => o.setName('fichier').setDescription('Patch note tout prêt (.txt/.md : # Titre, puis ## Partie…)'))
             .addStringOption((o) => o.setName('date').setDescription('Date de publication (JJ/MM/AAAA, par défaut aujourd’hui)').setMaxLength(20))
             .addBooleanOption((o) => o.setName('notifier').setDescription('Mentionner le rôle « Patch notes » (par défaut : oui)')),
         )
@@ -279,7 +280,8 @@ export const patchnoteModule: BotModule = {
             .setName('edit')
             .setDescription('Modifier un patch note : titre, parties, ordre, image')
             .addStringOption((o) => o.setName('patchnote').setDescription('Patch note').setRequired(true).setAutocomplete(true))
-            .addAttachmentOption((o) => o.setName('image').setDescription('Nouvelle image')),
+            .addAttachmentOption((o) => o.setName('image').setDescription('Nouvelle image'))
+            .addAttachmentOption((o) => o.setName('fichier').setDescription('Remplacer titre, intro et parties par ce fichier (.txt/.md)')),
         ),
       feature: 'publications.manage',
       category: '📢 Publications',
@@ -295,16 +297,41 @@ export const patchnoteModule: BotModule = {
       async execute(i) {
         const att = i.options.getAttachment('image');
         if (att && !att.contentType?.startsWith('image/')) return fail(i, 'Le fichier doit être une image.');
+        const file = i.options.getAttachment('fichier');
+        let parsed: ParsedPatchnote | null = null;
+        if (file) {
+          if (!/\.(txt|md)$/i.test(file.name) || file.size > 200_000) return fail(i, 'Le fichier doit être un texte (.txt ou .md) de moins de 200 Ko.');
+          await deferEphemeral(i);
+          const r = await fetch(file.url).catch(() => null);
+          if (!r?.ok) return fail(i, 'Impossible de lire le fichier, réessaie.');
+          parsed = parsePatchnoteText(await r.text());
+          const problem = checkParsedPatchnote(parsed);
+          if (problem) return fail(i, problem);
+        }
         if (i.options.getSubcommand() === 'edit') {
           const p = publications.get(Number(i.options.getString('patchnote', true)));
           if (!p || p.kind !== 'patchnote') return fail(i, 'Patch note introuvable : choisis-le dans la liste.');
           convertLegacy(p);
+          if (parsed) {
+            publications.update(p.id, { title: parsed.title, description: parsed.intro });
+            parts.replaceAll(p.id, parsed.parts);
+          }
           if (att) draftUploads.set(p.id, { url: att.url, name: att.name.replace(/[^\w.-]/g, '_') });
-          return ephemeral(i, editorPayload(publications.get(p.id)!, att ? '🖼️ Nouvelle image prise en compte à la prochaine mise à jour.' : undefined));
+          const notes = [parsed ? `✅ Fichier importé : ${parsed.parts.length} partie(s).` : '', att ? '🖼️ Nouvelle image prise en compte.' : ''].filter(Boolean).join(' ');
+          return ephemeral(i, editorPayload(publications.get(p.id)!, notes ? `${notes} Clique sur **Mettre à jour** pour l’appliquer sur Discord.` : undefined));
         }
         const dateRaw = i.options.getString('date');
         const date = dateRaw ? parseDate(dateRaw) : Date.now();
         if (!date) return fail(i, 'Date invalide (JJ/MM/AAAA).');
+        if (parsed) {
+          const id = publications.create(
+            { kind: 'patchnote', version: i.options.getString('version', true), title: parsed.title, description: parsed.intro, features: '', fixes: '', balance: '', image_url: null, publish_date: date, ping: i.options.getBoolean('notifier') ?? true },
+            i.user.id,
+          );
+          parts.replaceAll(id, parsed.parts);
+          if (att) draftUploads.set(id, { url: att.url, name: att.name.replace(/[^\w.-]/g, '_') });
+          return ephemeral(i, editorPayload(publications.get(id)!, `✅ ${parsed.parts.length} partie(s) importée(s). Clique sur **👁️ Aperçu** pour vérifier, puis **📢 Publier**.`));
+        }
         const upload = stashUpload(i.user.id, att);
         const version = encodeURIComponent(i.options.getString('version', true));
         return openModal(i, headModal(cid(P, 'new', version, date, (i.options.getBoolean('notifier') ?? true) ? '1' : '0', upload)));

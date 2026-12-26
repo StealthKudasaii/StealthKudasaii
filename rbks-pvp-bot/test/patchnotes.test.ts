@@ -125,3 +125,27 @@ test('anciens patch notes convertis en parties ; éditeur valide', () => {
   parts.move(b.id, -1);
   assert.deepEqual(parts.list(id).map((x) => x.id), [b.id, a.id]);
 });
+
+test('import d’un patch note depuis un fichier (V0.44)', async () => {
+  const fs = await import('node:fs');
+  const { parsePatchnoteText, checkParsedPatchnote } = await import('../src/modules/publications/parts');
+  const parsed = parsePatchnoteText(fs.readFileSync('patchnotes/V0.44.md', 'utf8'));
+  assert.equal(parsed.title, '⚔️ À CHACUN SON STYLE');
+  assert.match(parsed.intro, /^Jusqu'ici/);
+  assert.equal(checkParsedPatchnote(parsed), null);
+  assert.equal(parsed.parts[0].title, '🆕 AJOUTS — 🎒 Inventaire');
+  assert.equal(parsed.parts.at(-1)!.title, '📌 NOTES');
+  const id = newPatch();
+  publications.update(id, { title: parsed.title, description: parsed.intro });
+  parts.replaceAll(id, parsed.parts);
+  const msgs = publicationMessages(publications.get(id)!);
+  for (const m of msgs) {
+    assert.ok(m.length <= 10);
+    assert.ok(m.reduce((s, e) => s + embedLength(e), 0) <= 6000);
+    m.forEach((e) => e.toJSON());
+  }
+  console.log(`# V0.44 : ${parsed.parts.length} parties, ${msgs.length} message(s)`);
+  // Syntaxe minimale et erreurs lisibles
+  assert.deepEqual(parsePatchnoteText('Titre simple\n\n## A\n### Sous\nx'), { title: 'Titre simple', intro: '', parts: [{ title: 'A', content: '**Sous**\nx' }] });
+  assert.match(checkParsedPatchnote(parsePatchnoteText('# T\nintro'))!, /Aucune partie/);
+});
