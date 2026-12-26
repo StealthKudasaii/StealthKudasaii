@@ -9,6 +9,7 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
+  DiscordAPIError,
   type EmbedBuilder,
 } from 'discord.js';
 import { COLORS } from '../../config/constants';
@@ -246,7 +247,7 @@ async function handle(i: ComponentInteraction, action: string, args: string[]) {
         if (wasPublished) await audit({ type: 'publications', action: 'patchnote_edit', actorId: i.user.id, target: done.title, message: `Patch note modifié : « ${done.title} ».` });
         return show(i, editorPayload(done, `${wasPublished ? '✅ Patch note mis à jour' : '🎉 Patch note publié'} dans <#${done.channel_id}>.`));
       } catch (e) {
-        return show(i, editorPayload(p, `⛔ ${explainDiscordError(e)}`));
+        return show(i, editorPayload(p, `⛔ ${e instanceof DiscordAPIError ? explainDiscordError(e) : (e as Error).message}`));
       }
     }
     case 'drop':

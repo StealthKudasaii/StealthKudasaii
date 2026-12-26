@@ -65,7 +65,9 @@ export function explainDiscordError(e: unknown): string {
   if (e instanceof DiscordAPIError && e.code === 50007) return 'Impossible d’envoyer un message privé à ce membre (MP fermés).';
   if (isUnknownResource(e)) return 'L’élément Discord concerné n’existe plus.';
   if (e instanceof DiscordAPIError) return `Erreur Discord : ${e.message}`;
-  return 'Une erreur inattendue est survenue.';
+  // Le détail aide à corriger (aucun secret n'apparaît dans ces messages) ; la pile complète est dans data/bot.log.
+  const detail = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
+  return `Une erreur inattendue est survenue${detail ? ` : ${detail.replace(/\s+/g, ' ').slice(0, 300)}` : '.'}`;
 }
 
 /** Ouvre une modale (impossible depuis une autre modale : Discord l'interdit, on propose alors un bouton). */

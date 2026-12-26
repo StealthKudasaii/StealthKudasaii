@@ -163,7 +163,7 @@ export async function publishPublication(id: number, upload?: { url: string; nam
   for (const m of existing) await m?.delete().catch(() => undefined);
   const target = channelId(k.channel as ChannelKey);
   const ch = await fetchTextChannel(target);
-  if (!ch) throw new Error(`Salon ${k.label.toLowerCase()} non configuré (/admin setup installer ou panel → Réglages).`);
+  if (!ch) throw new Error(`Salon « ${k.label} » introuvable : indique-le avec \`/admin salon definir\` (ou lance \`/admin setup installer\`, qui reprend tes salons existants). Ton brouillon est gardé : clique à nouveau sur Publier ensuite.`);
   const role = p.ping ? notificationRoleId(k.notif) : null;
   const msg = await ch.send({ content: role ? `<@&${role}>` : undefined, embeds: groups[0], files, allowedMentions: { roles: role ? [role] : [] } });
   // L'image envoyée en pièce jointe est servie par Discord ; on mémorise son URL pour les modifications.

@@ -65,7 +65,8 @@ async function handle(i: Interaction): Promise<void> {
       log.debug({ id: i.id }, 'Interaction expirée');
       return;
     }
-    log.error({ err: e, type: i.type, user: i.user.id, id: 'customId' in i ? i.customId : i.isCommand() ? i.commandName : '' }, 'Erreur pendant une interaction');
-    if (i.isRepliable()) await ephemeral(i, errorEmbed(explainDiscordError(e))).catch(() => undefined);
+    const where = 'customId' in i ? `bouton ${i.customId}` : i.isChatInputCommand() ? `/${[i.commandName, i.options.getSubcommandGroup(false), i.options.getSubcommand(false)].filter(Boolean).join(' ')}` : '';
+    log.error({ err: e, type: i.type, user: i.user.id, id: where }, 'Erreur pendant une interaction');
+    if (i.isRepliable()) await ephemeral(i, errorEmbed(`${explainDiscordError(e)}${where ? `\n-# ${where}` : ''}`)).catch(() => undefined);
   }
 }
