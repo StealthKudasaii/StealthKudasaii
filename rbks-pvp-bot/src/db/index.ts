@@ -86,7 +86,7 @@ function wrap(raw: DatabaseSync): Database {
 }
 
 /** Charge node:sqlite sans afficher l'avertissement « fonctionnalité expérimentale » de Node. */
-function loadSqlite(): typeof import('node:sqlite') {
+export function loadSqlite(): typeof import('node:sqlite') {
   const original = process.emitWarning;
   process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
     if (String(warning instanceof Error ? warning.message : warning).includes('SQLite')) return;

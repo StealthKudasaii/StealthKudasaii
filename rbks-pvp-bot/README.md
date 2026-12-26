@@ -72,7 +72,19 @@ Seulement **7 commandes** : tout le reste est en sous-commandes (tape `/session 
 | `/candidature` | staff | `examiner`, `creer`, `modifier`, `ouvrir`, `fermer`, `liste`, `stats`, `supprimer` |
 | `/publier` | staff | `annonce creer/modifier`, `patchnote creer/modifier`, `sondage creer/terminer/resultats`, `mp creer/ouvrir/liste/exporter`, `emojis` |
 | `/dev` | équipe dev | `version creer/modifier/statut/liste/sync/supprimer`, `todo ajouter/modifier/statut/liste/retirer`, `roadmap voir/ajouter/modifier/statut/progression/publier/retirer`, `bugs liste/voir` |
-| `/admin` | admins | `stats`, `ticket fermer/prendre/ajouter/retirer/panneau`, `recompenses config/voir/resync/delier`, `salon definir/voir/reinitialiser`, `permissions voir/ajouter/retirer/reinitialiser`, `setup installer/panneaux/verrouiller/deverrouiller/nettoyer` |
+| `/admin` | admins | `stats`, `sauvegarde maintenant/statut/restaurer`, `ticket fermer/prendre/ajouter/retirer/panneau`, `recompenses config/voir/resync/delier`, `salon definir/voir/reinitialiser`, `permissions voir/ajouter/retirer/reinitialiser`, `setup installer/panneaux/verrouiller/deverrouiller/nettoyer` |
+
+## Sauvegardes sur Discord
+
+Pour ne rien perdre si le PC ou le VPS disparaît :
+
+1. Crée un salon **privé** (visible seulement par toi et le bot), par exemple `#sauvegardes`.
+2. `/admin salon definir fonction:Sauvegardes salon:#sauvegardes` : une première sauvegarde part tout de suite.
+3. Ensuite, une sauvegarde compressée part **chaque jour** (et au démarrage si la dernière a plus d’un jour). `/admin sauvegarde maintenant` en envoie une à la demande.
+
+Les sessions de connexion au panel sont retirées du fichier ; le reste (clés, candidatures, réglages…) est confidentiel : le bot refuse un salon visible par @everyone.
+
+**Restaurer** (Fondateur uniquement) : réinstalle le bot, puis clique sur **♻️ Restaurer** sous la sauvegarde voulue (ou `/admin sauvegarde restaurer fichier:`). Le bot vérifie le fichier, demande confirmation, garde une copie de la base actuelle dans `data/backups`, puis redémarre avec la sauvegarde.
 
 ## Architecture
 

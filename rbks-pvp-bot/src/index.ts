@@ -8,6 +8,8 @@ import { startBot } from './bot';
 import { startScheduler, stopScheduler } from './core/scheduler';
 import { startWeb } from './web/server';
 import { cancelAllDebounces } from './core/guards';
+import { applyPendingRestore } from './core/discordBackup';
+import { setShutdownHandler } from './core/lifecycle';
 
 async function main() {
   let config;
@@ -18,6 +20,8 @@ async function main() {
     process.exit(2);
   }
   setTimezone(config.TIMEZONE);
+  // Restauration demandée depuis Discord : la base est remplacée avant d'être ouverte.
+  applyPendingRestore(databasePath());
   initDb(databasePath());
   seed();
   seedChallenges();
@@ -49,6 +53,7 @@ async function main() {
     closeDb();
     process.exit(0);
   };
+  setShutdownHandler(shutdown);
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('unhandledRejection', (e) => logger.error({ err: e }, 'Promesse rejetée non gérée'));

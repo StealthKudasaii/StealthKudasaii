@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { childLogger } from './logger';
 import { backupDatabase } from './backup';
+import { tickDiscordBackup } from './discordBackup';
 import { getSetting, setSetting } from './settings';
 import { isBotReady } from '../bot/client';
 import { tickPolls } from '../modules/community/polls';
@@ -24,6 +25,7 @@ export function startScheduler(): void {
         await tickPolls();
         await tickSessions();
         refreshFormStates();
+        await tickDiscordBackup();
       }
       db().prepare('DELETE FROM web_sessions WHERE expires < ?').run(Date.now());
       db().prepare('DELETE FROM application_drafts WHERE updated_at < ?').run(Date.now() - 864e5);

@@ -153,6 +153,11 @@ export const HUBS: HubSpec[] = [
           ['delier', 'rewardsadmin', 'delier'],
         ],
       },
+      {
+        name: 'sauvegarde',
+        description: 'Sauvegardes de la base sur Discord',
+        leaves: [['maintenant', 'sauvegarde', 'maintenant'], ['statut', 'sauvegarde', 'statut'], ['restaurer', 'sauvegarde', 'restaurer']],
+      },
       { name: 'salon', description: 'Brancher une fonction du bot sur un salon', leaves: [['definir', 'salon', 'definir'], ['voir', 'salon', 'voir'], ['reinitialiser', 'salon', 'reinitialiser']] },
       {
         name: 'permissions',

@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, SlashCommandBuilder, PermissionFlagsBits, type Guild } from 'discord.js';
+import { MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, SlashCommandBuilder, PermissionFlagsBits, type Guild } from 'discord.js';
 import type { BotModule, ComponentInteraction } from '../../bot/types';
 import { cid } from '../../bot/types';
 import { deferEphemeral, ephemeral, fail, requireFeature } from '../../bot/reply';
@@ -21,6 +21,7 @@ import { publishSuggestionPanel } from '../community/suggestions';
 import { publishBugPanel } from '../community/bugs';
 import { publishRulesPanel } from '../general';
 import { syncRoadmap } from '../dev/dev.service';
+import { backupChannelId, backupChannelProblem, uploadBackup } from '../../core/discordBackup';
 
 const log = childLogger('setup');
 
@@ -41,6 +42,7 @@ const CHANNEL_FUNCTIONS: { key: string; label: string; voice: boolean }[] = [
   ...allChannelSpecs().map((s) => ({ key: s.key as string, label: `${s.type === ChannelType.GuildVoice ? '🔊 ' : '#'}${s.name}`, voice: s.type === ChannelType.GuildVoice })),
   { key: 'roadmap', label: 'Roadmap (par défaut #release)', voice: false },
   { key: 'sessions', label: 'Panneau des sessions de test', voice: false },
+  { key: 'backups', label: 'Sauvegardes (salon privé !)', voice: false },
 ];
 
 const ACTION_LABEL: Record<PlanItem['action'], string> = { create: '🆕 à créer', adopt: '🔗 existant repris', fix: '🔧 à corriger', ok: '✅ conforme', skip: '⏭️ ignoré' };
@@ -226,7 +228,7 @@ export const setupModule: BotModule = {
         const overrides = { ...getSetting('channels.overrides') };
         if (sub === 'voir') {
           const lines = CHANNEL_FUNCTIONS.map((f) => {
-            const id = f.key === 'roadmap' ? (overrides.roadmap ?? channelId('release')) : f.key === 'welcome' ? welcomeChannelId() : f.key === 'sessions' ? sessionBoardChannelId() : channelId(f.key as ChannelKey);
+            const id = f.key === 'roadmap' ? (overrides.roadmap ?? channelId('release')) : f.key === 'welcome' ? welcomeChannelId() : f.key === 'sessions' ? sessionBoardChannelId() : f.key === 'backups' ? backupChannelId() : channelId(f.key as ChannelKey);
             return `**${f.label}** → ${id ? `<#${id}>` : '*non défini*'}${overrides[f.key] ? ' *(choisi à la main)*' : ''}`;
           });
           return ephemeral(i, brandEmbed({ title: '💬 Salons utilisés par le bot', description: truncate(lines.join('\n'), 4000) }));
@@ -241,10 +243,19 @@ export const setupModule: BotModule = {
         }
         const ch = i.options.getChannel('salon', true);
         if (fn.voice !== (ch.type === ChannelType.GuildVoice)) return fail(i, fn.voice ? 'Cette fonction attend un salon vocal.' : 'Cette fonction attend un salon textuel.');
+        if (key === 'backups') {
+          const problem = backupChannelProblem(i.guild.channels.cache.get(ch.id) as never);
+          if (problem) return fail(i, problem);
+        }
         overrides[key] = ch.id;
         setSetting('channels.overrides', overrides);
         await audit({ type: 'admin', action: 'channel_assign', actorId: i.user.id, target: key, message: `Salon de « ${fn.label} » : <#${ch.id}>.` });
         if (key === 'sessions') await publishBoard().catch(() => undefined);
+        if (key === 'backups') {
+          await i.deferReply({ flags: MessageFlags.Ephemeral });
+          const r = await uploadBackup('manual', i.user.id).catch((e) => ({ ok: false, message: (e as Error).message }));
+          return i.editReply({ embeds: [successEmbed(`Les sauvegardes partiront chaque jour dans <#${ch.id}>.\n${r.ok ? `Première sauvegarde : ${r.message}` : `⚠️ ${r.message}`}`)] });
+        }
         return ephemeral(i, successEmbed(`**${fn.label}** utilise maintenant <#${ch.id}>. Aucun salon n’a été modifié.${['rules', 'notifications', 'open_ticket', 'suggestions', 'bugs'].includes(key) ? '\nPour y déplacer le panneau correspondant : `/admin setup panneaux`.' : ''}`));
       },
     },
